@@ -47,7 +47,7 @@ function readLock() {
 function check() {
   const lock = readLock();
   if (!lock) {
-    console.error(`✗ ${path.relative(ROOT, LOCK)} not found: run "npm run parsers:sync -- --ref <tag>" first.`);
+    console.error(`✗ ${path.relative(ROOT, LOCK)} not found: run "pnpm run parsers:sync -- --ref <tag>" first.`);
     process.exit(1);
   }
   const actual = hashFiles(TARGET);
@@ -61,7 +61,7 @@ function check() {
   if (problems.length) {
     console.error(`✗ packages/parsers/src differs from parser-api ${lock.ref} (${lock.commit.slice(0, 7)}):`);
     for (const p of problems) console.error(`  ${p}`);
-    console.error('\nParsers are edited in parser-api (src/lib), then synced: npm run parsers:sync -- --ref <new tag>');
+    console.error('\nParsers are edited in parser-api (src/lib), then synced: pnpm run parsers:sync -- --ref <new tag>');
     process.exit(1);
   }
   console.log(`✓ packages/parsers/src matches parser-api ${lock.ref} (${lock.commit.slice(0, 7)}), ${Object.keys(lock.files).length} files`);

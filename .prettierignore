@@ -1,0 +1,18 @@
+node_modules
+dist
+build
+.next
+.venv
+vendor
+coverage
+*.tsbuildinfo
+package-lock.json
+pnpm-lock.yaml
+composer.lock
+symfony.lock
+results
+data
+
+# synced copy of parser-api/src/lib, verified by `pnpm run parsers:check`
+packages/parsers/src
+packages/parsers/parser-api.lock.json

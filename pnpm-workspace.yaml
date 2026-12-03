@@ -1,0 +1,7 @@
+packages:
+  - 'frontend'
+  - 'packages/*'
+  - 'extension/popup-src'
+onlyBuiltDependencies:
+  - esbuild
+

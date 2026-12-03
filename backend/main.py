@@ -103,6 +103,7 @@ from .scraper import scrape_linkedin_job, scrape_upwork_job, scrape_universal_jo
 from .scraper import scrape_job
 from .parsers import registry as parser_registry
 from .query_helpers import filter_tag, find_duplicate_vacancies, local_date
+from .parsers.types import is_closed_bogus_title
 from .location_parser import parse_location
 from .llm import (
     analyze_vacancy_with_llm,
@@ -229,13 +230,27 @@ def get_user_columns(db: Session, user_id: int) -> List[dict]:
             if isinstance(data, list) and len(data) > 0:
                 # Ensure base statuses are properly flagged
                 for col in data:
-                    if col.get("id") in BASE_STATUSES:
+                    if col.get("id") == STATUS_NOT_CONTACTED or col.get("system_role") == "not_contacted":
+                        col["is_base"] = True
+                        col["system_role"] = "not_contacted"
+                    elif col.get("id") == STATUS_REJECTED or col.get("system_role") == "rejected":
+                        col["is_base"] = True
+                        col["system_role"] = "rejected"
+                    elif col.get("id") in BASE_STATUSES:
                         col["is_base"] = True
                 return data
         except Exception as e:
             logger.warning(f"Failed to parse user kanban_columns for user {user_id}: {e}")
     # Return deep copy of DEFAULT_COLUMNS
-    return [dict(col) for col in DEFAULT_COLUMNS]
+    cols = []
+    for col in DEFAULT_COLUMNS:
+        c = dict(col)
+        if c.get("id") == STATUS_NOT_CONTACTED:
+            c["system_role"] = "not_contacted"
+        elif c.get("id") == STATUS_REJECTED:
+            c["system_role"] = "rejected"
+        cols.append(c)
+    return cols
 
 
 def save_user_columns(db: Session, user_id: int, columns: List[dict]):
@@ -254,6 +269,30 @@ def save_user_columns(db: Session, user_id: int, columns: List[dict]):
     else:
         setting.value = json.dumps(columns, ensure_ascii=False)
     db.commit()
+
+
+def get_user_initial_status(db: Session, user_id: int) -> str:
+    """Get the initial (not contacted) status ID for the user."""
+    cols = get_user_columns(db, user_id)
+    for c in cols:
+        if c.get("system_role") == "not_contacted":
+            return c["id"]
+    for c in cols:
+        if c.get("is_base") and c.get("id") == STATUS_NOT_CONTACTED:
+            return c["id"]
+    return STATUS_NOT_CONTACTED
+
+
+def get_user_rejected_status(db: Session, user_id: int) -> str:
+    """Get the rejected status ID for the user."""
+    cols = get_user_columns(db, user_id)
+    for c in cols:
+        if c.get("system_role") == "rejected":
+            return c["id"]
+    for c in cols:
+        if c.get("is_base") and c.get("id") == STATUS_REJECTED:
+            return c["id"]
+    return STATUS_REJECTED
 
 
 def get_user_valid_statuses(db: Session, user_id: int) -> List[str]:
@@ -538,6 +577,12 @@ def get_me(request: Request, response: Response, db: Session = Depends(get_db)):
             samesite="lax",
             path="/",
         )
+    from .mock_data import is_mock_data_enabled, generate_mock_vacancies, ensure_flagship_stripe_vacancy
+    if is_mock_data_enabled() and current_user:
+        user_vacancy_count = db.query(Vacancy.id).filter(Vacancy.user_id == current_user.id).count()
+        if user_vacancy_count == 0:
+            ensure_flagship_stripe_vacancy(db, current_user.id)
+            generate_mock_vacancies(db, count=20, user_id=current_user.id)
     current_user.feature_flags = [f.flag for f in db.query(UserFeatureFlag).filter(UserFeatureFlag.user_id == current_user.id).all()]
     return current_user
 
@@ -1252,6 +1297,10 @@ async def create_vacancy(
 ):
     data = payload.model_dump()
     data["user_id"] = current_user.id
+    if data.get("url"):
+        data["url"] = normalize_url(data["url"])
+        if not data.get("job_id"):
+            data["job_id"] = extract_job_id(data["url"])
     valid_statuses = get_user_valid_statuses(db, current_user.id)
     if data.get("status") and data["status"] not in valid_statuses:
         raise HTTPException(
@@ -2078,11 +2127,12 @@ def update_settings(
 
     if payload.columns is not None:
         cols_data = [c.model_dump() for c in payload.columns]
-        # Validate that BASE_STATUSES are preserved
-        col_ids = [c["id"] for c in cols_data]
-        for b in BASE_STATUSES:
-            if b not in col_ids:
-                raise HTTPException(status_code=400, detail=f"Base column '{b}' cannot be removed")
+        # Validate that base columns are preserved
+        existing_cols = get_user_columns(db, current_user.id)
+        for ec in existing_cols:
+            if ec.get("is_base") or ec.get("system_role") in ("not_contacted", "rejected"):
+                if not any(c["id"] == ec["id"] for c in cols_data):
+                    raise HTTPException(status_code=400, detail=f"Base column '{ec['id']}' cannot be removed")
         save_user_columns(db, current_user.id, cols_data)
 
     db.commit()
@@ -2257,8 +2307,6 @@ async def update_column(
         new_name = payload.new_name.strip()
         if not new_name:
             raise HTTPException(status_code=400, detail="Column name cannot be empty")
-        if column_id in BASE_STATUSES and new_name != column_id:
-            raise HTTPException(status_code=400, detail="Base columns cannot be renamed")
         if new_name != column_id and any(c["id"].lower() == new_name.lower() for c in cols):
             raise HTTPException(status_code=400, detail=f"Column with name '{new_name}' already exists")
 
@@ -2290,6 +2338,15 @@ async def update_column(
             ).update({"from_status": new_name}, synchronize_session="fetch")
 
             target["id"] = new_name
+            # Preserve base status and system roles
+            if column_id == STATUS_NOT_CONTACTED or target.get("system_role") == "not_contacted":
+                target["is_base"] = True
+                target["system_role"] = "not_contacted"
+            elif column_id == STATUS_REJECTED or target.get("system_role") == "rejected":
+                target["is_base"] = True
+                target["system_role"] = "rejected"
+            elif target.get("is_base"):
+                target["is_base"] = True
 
     if payload.color is not None:
         target["color"] = payload.color.strip()
@@ -2327,23 +2384,25 @@ async def update_column(
 @api_v2.delete("/columns/{column_id}", response_model=List[ColumnItem], tags=["Kanban"])
 async def delete_column(
     column_id: str,
-    migrate_to: Optional[str] = Query(STATUS_NOT_CONTACTED, alias="migrate_to"),
+    migrate_to: Optional[str] = Query(None, alias="migrate_to"),
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db)
 ):
     """Delete a column and migrate any existing vacancies in it to migrate_to column."""
-    if column_id in BASE_STATUSES:
-        raise HTTPException(status_code=400, detail=f"Base column '{column_id}' cannot be deleted")
-
     cols = get_user_columns(db, current_user.id)
-    if not any(c["id"] == column_id for c in cols):
+    target = next((c for c in cols if c["id"] == column_id), None)
+    if not target:
         raise HTTPException(status_code=404, detail="Column not found")
 
-    target_migrate = migrate_to.strip() if migrate_to else STATUS_NOT_CONTACTED
+    if target.get("is_base") or target.get("system_role") in ("not_contacted", "rejected") or column_id in BASE_STATUSES:
+        raise HTTPException(status_code=400, detail=f"Base column '{column_id}' cannot be deleted")
+
+    initial_status = get_user_initial_status(db, current_user.id)
+    target_migrate = migrate_to.strip() if migrate_to else initial_status
     # Ensure target_migrate exists in remaining columns or BASE_STATUSES
     remaining_cols = [c for c in cols if c["id"] != column_id]
     if not any(c["id"] == target_migrate for c in remaining_cols) and target_migrate not in BASE_STATUSES:
-        target_migrate = STATUS_NOT_CONTACTED
+        target_migrate = initial_status
 
     # Migrate vacancies in deleted column
     vacancies_to_migrate = db.query(Vacancy).filter(
@@ -2399,13 +2458,15 @@ def reorder_columns(
 ):
     """Reorder columns list."""
     cols_data = [c.model_dump() for c in payload.columns]
-    col_ids = [c["id"] for c in cols_data]
-    for b in BASE_STATUSES:
-        if b not in col_ids:
-            raise HTTPException(status_code=400, detail=f"Base column '{b}' cannot be missing")
+    existing_cols = get_user_columns(db, current_user.id)
+    for ec in existing_cols:
+        if ec.get("is_base") or ec.get("system_role") in ("not_contacted", "rejected"):
+            if not any(c["id"] == ec["id"] for c in cols_data):
+                raise HTTPException(status_code=400, detail=f"Base column '{ec['id']}' cannot be missing")
     save_user_columns(db, current_user.id, cols_data)
     touch_user_board_interaction(db, current_user.id)
     db.commit()
+    return [ColumnItem(**c) for c in cols_data]
     return [ColumnItem(**c) for c in cols_data]
 
 

@@ -6,6 +6,7 @@ node_modules
 frontend/node_modules
 extension/popup-src/node_modules
 packages/*/node_modules
+frontend/.next
 frontend/dist
 extension/dist
 extension/*.zip
@@ -21,3 +22,5 @@ docs
 tests
 
 packages/parsers/dist
+packages/ui-kit/dist
+packages/ui-kit/storybook-static
