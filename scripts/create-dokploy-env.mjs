@@ -507,7 +507,8 @@ async function main() {
 
   // 3. Setup Isolated Environment Overlay Network
   console.log(`\n🌐 Checking isolated network for environment "${envName}"...`);
-  const envNetName = `${envName}-net`;
+  // Project slug in the name keeps environments of different Dokploy projects (both "dev") apart
+  const envNetName = `${envName}-${projectName.replace(/[^a-zA-Z0-9]/g, '').toLowerCase()}-net`;
   const allNetworks = (await dokployRequest('/network.all')) || [];
   let envNet = allNetworks.find((n) => n.name === envNetName);
 

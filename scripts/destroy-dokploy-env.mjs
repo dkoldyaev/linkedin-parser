@@ -218,7 +218,7 @@ async function main() {
   if (applications.length > 0) {
     console.log(`  🚀 Applications:     ${applications.length} (${applications.map((a) => a.name).join(', ')})`);
   }
-  console.log(`  🌐 Network:          ${envName}-net`);
+  console.log(`  🌐 Network:          ${envName}-${projectName.replace(/[^a-zA-Z0-9]/g, '').toLowerCase()}-net`);
 
   // Confirmation prompt (if interactive and --force not supplied)
   if (!force) {
@@ -350,7 +350,8 @@ async function main() {
     console.log(`\n⏩ Flag --keep-network: network removal skipped.`);
   } else {
     console.log('\n\x1b[33m--- STEP 4: REMOVING ISOLATED NETWORK ---\x1b[0m');
-    const envNetName = `${envName}-net`;
+    // Project slug in the name keeps environments of different Dokploy projects (both "dev") apart
+    const envNetName = `${envName}-${projectName.replace(/[^a-zA-Z0-9]/g, '').toLowerCase()}-net`;
     const allNetworks = (await dokployRequest('/network.all')) || [];
     const envNet = allNetworks.find((n) => n.name === envNetName);
 
