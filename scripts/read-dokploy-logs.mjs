@@ -94,13 +94,18 @@ async function main() {
   const allContainers = (await dokployRequest('/docker.getContainers')) || [];
 
   // One section per container of every compose stack (app, parser-api, scoring-api, telegram-bot)
-  for (const compose of composes) {
-    const composeAppName = compose.appName || compose.name; // used in container names by Dokploy
-    const containers = allContainers.filter((c) => c.name?.includes(composeAppName));
+  for (const listed of composes) {
+    const compose = await dokployRequest(`/compose.one?composeId=${listed.composeId}`);
+    const prefix = `${compose.appName}-`; // Dokploy appName prefixes every container of the stack
+    const containers = allContainers.filter((c) => c.name?.startsWith(prefix));
     console.log(`\n📦 Compose "${compose.name}" (${compose.composeId}): ${containers.map((c) => c.name).join(', ') || 'no containers'}`);
     for (const c of containers) {
-      const logs = await dokployRequest(`/compose.readLogs?composeId=${compose.composeId}&containerId=${c.containerId}&tail=50`);
-      console.log(`--- ${c.name} (${c.state}) ---\n`, logs);
+      try {
+        const logs = await dokployRequest(`/compose.readLogs?composeId=${compose.composeId}&containerId=${c.containerId}&tail=50`);
+        console.log(`--- ${c.name} (${c.state}) ---\n`, logs);
+      } catch (err) {
+        console.log(`--- ${c.name} (${c.state}) --- logs unavailable: ${err.message}`);
+      }
     }
   }
 }
