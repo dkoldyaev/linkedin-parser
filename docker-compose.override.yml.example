@@ -42,10 +42,6 @@ services:
       - "traefik.http.routers.linkedinparser-mercure.entrypoints=web"
       - "traefik.http.services.linkedinparser-mercure.loadbalancer.server.port=80"
 
-  parser-api:
-    ports:
-      - "127.0.0.1:4000:4000"
-
   postgres:
     container_name: ${APP_NAME_PREFIX:?Set APP_NAME_PREFIX}-linkedin-parser-postgres
     image: postgres:16-alpine

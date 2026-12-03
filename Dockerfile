@@ -18,7 +18,7 @@ RUN npm run build
 WORKDIR /app
 COPY package*.json ./
 COPY packages/ ./packages/
-COPY services/ ./services/
+COPY scripts/sync-parsers.mjs ./scripts/sync-parsers.mjs
 RUN npm ci
 COPY extension/ ./extension/
 RUN npm run extension:build

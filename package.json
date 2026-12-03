@@ -4,8 +4,7 @@
   "private": true,
   "description": "LinkedIn Job Vacancy Parser & Kanban Board Tracker with AI Summarization",
   "workspaces": [
-    "packages/*",
-    "services/*"
+    "packages/*"
   ],
   "scripts": {
     "pip:list": "./.venv/bin/pip list",
@@ -53,8 +52,8 @@
     "frontend:build": "npm --prefix frontend run build",
     "lint:frontend": "npm --prefix frontend run lint",
     "build": "npm run frontend:build",
-    "extension:build": "npm --prefix packages/parsers run build && npm --no-git-tag-version --prefix extension/popup-src version patch && npx tsx extension/build/build.mjs --mode development",
-    "extension:build:prod": "npm --prefix packages/parsers run build && npm --no-git-tag-version --prefix extension/popup-src version patch && npx tsx extension/build/build.mjs --mode production",
+    "extension:build": "npm run parsers:check && npm --prefix packages/parsers run build && npm --no-git-tag-version --prefix extension/popup-src version patch && npx tsx extension/build/build.mjs --mode development",
+    "extension:build:prod": "npm run parsers:check && npm --prefix packages/parsers run build && npm --no-git-tag-version --prefix extension/popup-src version patch && npx tsx extension/build/build.mjs --mode production",
     "start": "PYTHONPATH=. ./.venv/bin/uvicorn backend.main:app --host 0.0.0.0 --port 8000",
     "docker:build": "docker compose build",
     "docker:up": "docker compose up -d",
@@ -99,8 +98,10 @@
     "dokploy:destroy": "node scripts/destroy-dokploy-env.mjs",
     "read:dokploy:logs": "node scripts/read-dokploy-logs.mjs",
     "test:python": "./.venv/bin/python -m pytest",
-    "test:parsers": "npm --workspace @parser-as-service/parsers test",
-    "test:frontend": "node --test frontend/src/utils/*.test.js"
+    "test:parsers": "npm run parsers:check",
+    "test:frontend": "node --test frontend/src/utils/*.test.js",
+    "parsers:sync": "node scripts/sync-parsers.mjs",
+    "parsers:check": "node scripts/sync-parsers.mjs --check"
   },
   "overrides": {
     "esbuild": "^0.28.2"

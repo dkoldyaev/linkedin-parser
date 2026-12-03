@@ -1,14 +1,14 @@
 {
   "name": "@parser-as-service/parsers",
   "version": "1.0.0",
-  "description": "Parser library for job postings",
+  "description": "Parser library for job postings — synced copy of parser-api/src/lib (do not edit, see README)",
   "main": "dist/index.js",
   "module": "dist/index.mjs",
   "types": "dist/index.d.ts",
   "scripts": {
     "build": "tsup",
     "dev": "tsup --watch",
-    "test": "vitest run"
+    "test": "node ../../scripts/sync-parsers.mjs --check"
   },
   "dependencies": {
     "@mozilla/readability": "^0.6.0",

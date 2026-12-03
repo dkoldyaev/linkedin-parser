@@ -33,9 +33,15 @@ services:
       - DEV_AUTH=${DEV_AUTH:-false}
       - CREATE_MOCK_DATA=${CREATE_MOCK_DATA:-false}
       - EXTENSION_ID=${EXTENSION_ID:-}
-      - PARSER_API_URL=${PARSER_API_URL}
+      # Standalone parser-api (github.com/dkoldyaev/parser-api), v1 + RS256 JWT;
+      # empty URL or key = local Python parser registry
+      - PARSER_API_URL=${PARSER_API_URL:-}
+      - PARSER_CLIENT_PRIVATE_JWK=${PARSER_CLIENT_PRIVATE_JWK:-}
+      - PARSER_JWT_AUDIENCE=${PARSER_JWT_AUDIENCE:-}
       - ADMIN_EMAILS=${ADMIN_EMAILS:-}
       - ALLRATESTODAY_API_KEY=${ALLRATESTODAY_API_KEY:-}
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
     depends_on:
       - mercure
     healthcheck:
@@ -55,15 +61,3 @@ services:
       MERCURE_SUBSCRIBER_JWT_KEY: ${MERCURE_JWT_SECRET:?Set a random MERCURE_JWT_SECRET}
       MERCURE_EXTRA_DIRECTIVES: |
         cors_origins ${APP_URL:-http://localhost:8000}
-
-  parser-api:
-    container_name: ${APP_NAME_PREFIX:?Set APP_NAME_PREFIX}-linkedin-parser-parser-api
-    build:
-      context: .
-      dockerfile: services/parser-api/Dockerfile
-    restart: unless-stopped
-    healthcheck:
-      test: ["CMD", "wget", "-qO-", "http://localhost:4000/health"]
-      interval: 30s
-      timeout: 10s
-      retries: 3

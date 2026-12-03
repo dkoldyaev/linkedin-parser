@@ -20,4 +20,3 @@ docker-compose.override.yml
 examples/
 # build artifacts
 packages/parsers/dist
-services/parser-api/dist

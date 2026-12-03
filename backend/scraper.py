@@ -3,13 +3,29 @@ import os
 import re
 import aiohttp
 from .safe_http import validate_web_url, MAX_HTML_BYTES
+from .parser_api_auth import auth_headers as parser_api_auth_headers
 from typing import Any, Dict, Optional
 
 from .parsers import registry
 
 logger = logging.getLogger(__name__)
 
-PARSER_API_URL = os.environ.get("PARSER_API_URL", "http://parser-api:4000")
+# Standalone parser-api (github.com/dkoldyaev/parser-api), v1 API with RS256 JWT
+# (PARSER_CLIENT_PRIVATE_JWK). Without URL or key the local Python registry is used.
+PARSER_API_URL = os.environ.get("PARSER_API_URL", "").rstrip("/")
+
+
+def _parser_api_headers() -> Optional[Dict[str, str]]:
+    if not PARSER_API_URL:
+        return None
+    try:
+        headers = parser_api_auth_headers()
+    except Exception as e:  # misconfigured key must not break parsing
+        logger.error(f"Invalid PARSER_CLIENT_PRIVATE_JWK, parser-api disabled: {e}")
+        return None
+    if headers is None:
+        logger.debug("PARSER_CLIENT_PRIVATE_JWK is not set, using local parser registry")
+    return headers
 
 def extract_job_id(url: str) -> Optional[str]:
     """Extract a job ID using regex (synchronous)."""
@@ -48,13 +64,14 @@ async def normalize_url_async(url: str, html: Optional[str] = None) -> str:
     """Normalize a URL to its canonical form via parser-api or local registry."""
     if not url:
         return ""
-    if PARSER_API_URL:
+    headers = _parser_api_headers()
+    if headers:
         try:
             async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=20)) as session:
                 payload = {"url": url}
                 if html:
                     payload["html"] = html
-                async with session.post(f"{PARSER_API_URL}/api/normalize", json=payload, timeout=aiohttp.ClientTimeout(total=5)) as resp:
+                async with session.post(f"{PARSER_API_URL}/api/v1/normalize", json=payload, headers=headers, timeout=aiohttp.ClientTimeout(total=5)) as resp:
                     if resp.status == 200:
                         data = await resp.json()
                         if data.get("url"):
@@ -76,15 +93,16 @@ async def scrape_job(url: str, html: Optional[str] = None) -> Dict[str, Any]:
     validate_web_url(url)
     if html and len(html.encode()) > MAX_HTML_BYTES:
         raise ValueError("Job HTML exceeds the 10 MiB limit")
-    if PARSER_API_URL:
+    # parser-api is used for url+html only: url-only pages are fetched by the local registry
+    # (e.g. LinkedIn guest API), as with the former parser-api service.
+    headers = _parser_api_headers() if html else None
+    if headers:
         try:
             async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=20)) as session:
-                payload = {"url": url}
-                if html:
-                    payload["html"] = html
-                async with session.post(f"{PARSER_API_URL}/api/parse", json=payload) as resp:
+                payload = {"url": url, "html": html}
+                async with session.post(f"{PARSER_API_URL}/api/v1/parse", json=payload, headers=headers) as resp:
                     if resp.status == 200:
-                        data = await resp.json()
+                        data = (await resp.json()).get("vacancy") or {}
                         if data.get("source"):
                             if not data.get("url"):
                                 data["url"] = url

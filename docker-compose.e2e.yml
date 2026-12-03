@@ -17,7 +17,7 @@ services:
       DEV_AUTH: 'true'
       CREATE_MOCK_DATA: 'false'
       SQL_DIAGNOSTICS: 'true'
-      PARSER_API_URL: http://${APP_NAME_PREFIX:-e2e}-linkedin-parser-parser-api-test:4000
+      PARSER_API_URL: ''
       LLM_PROVIDER: mistral
       MISTRAL_API_KEY: ''
       GEMINI_API_KEY: ''
@@ -57,6 +57,3 @@ services:
       MERCURE_SUBSCRIBER_JWT_KEY: ${MERCURE_JWT_SECRET:?Set MERCURE_JWT_SECRET}
       MERCURE_EXTRA_DIRECTIVES: |
         cors_origins http://localhost:18000
-  parser-api:
-    container_name: ${APP_NAME_PREFIX:-e2e}-linkedin-parser-parser-api-test
-    image: linkedinparser_parser-api:latest

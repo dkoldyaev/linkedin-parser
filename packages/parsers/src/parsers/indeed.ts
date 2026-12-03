@@ -217,7 +217,7 @@ export class IndeedParser extends BaseParser {
     }
 
     if (!workplace_type) {
-      workplace_type = normalizeWorkplace(title || "") || normalizeWorkplace(location || "") || normalizeWorkplace(description || "");
+      workplace_type = normalizeWorkplace(title || "") || normalizeWorkplace(location || "") || normalizeWorkplace(description || "") || undefined;
       if (!workplace_type) {
         const textLower = (html || "").toLowerCase();
         if (["homeoffice", "mobiles arbeiten", "telearbeit", "remote", "wfh", "teletrabajo", "en remoto", "remoto", "télétravail"].some(k => textLower.includes(k))) {
