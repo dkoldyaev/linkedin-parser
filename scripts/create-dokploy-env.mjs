@@ -249,8 +249,9 @@ function generateComposeEnv({ domainHost, composeAppName, pgAppName, pgUser, pgP
   const createMockData = enableMockData ? 'true' : (envVars['CREATE_MOCK_DATA'] || 'false');
   const llmProvider = (enableMockLlm || enableMockData) ? 'mock' : (envVars['LLM_PROVIDER'] || 'mistral');
   const appPrefix = composeAppName || envName;
-  const backendInternalHost = `${appPrefix}-linkedin-parser-app`;
-  const mercureInternalHost = `${appPrefix}-linkedin-parser-mercure`;
+  // Service names, not container names: those can exceed the 63-char DNS label limit
+  const backendInternalHost = 'app';
+  const mercureInternalHost = 'mercure';
 
   const jwtSecret = envVars['JWT_SECRET'] || process.env.JWT_SECRET || crypto.randomBytes(36).toString('base64url');
   const mercureJwtSecret = envVars['MERCURE_JWT_SECRET'] || process.env.MERCURE_JWT_SECRET || crypto.randomBytes(36).toString('base64url');
@@ -642,7 +643,9 @@ async function main() {
       compose,
       selected,
       currentEnv: parseEnvString(compose.env),
-      url: `http://${compose.appName}-linkedin-parser-${sat.service}:${sat.port}`,
+      // Compose service name = DNS alias on the isolated environment network. Container names
+      // (`${appName}-linkedin-parser-…`) exceed the 63-char DNS label limit and do not resolve.
+      url: `http://${sat.service}:${sat.port}`,
     };
   }
 
