@@ -672,6 +672,11 @@ async function main() {
     : `${envName}.${projectSlug}${normalizedBase}`;
   const adminEmails = customAdminArg || envVars['ADMIN_EMAILS'] || 'dkoldyaev@gmail.com';
   const llmProvider = (enableMockLlm || enableMockData) ? 'mock' : envValue('LLM_PROVIDER', 'mistral');
+  for (const name of ['SCORING_MISTRAL_MODEL', 'SCORING_GEMINI_MODEL']) {
+    if (/(^|-)latest$/i.test(envValue(name))) {
+      throw new Error(`${name}="${envValue(name)}" is a floating alias: scoring-api needs an exact model version.`);
+    }
+  }
   const parserSat = satellites['parser-api'];
   const scoringSat = satellites['scoring-api'];
   const botSat = satellites['telegram-bot'];
@@ -711,9 +716,10 @@ async function main() {
         `MESSENGER_TRANSPORT_DSN=doctrine://default`,
         `LLM_PROVIDER=${llmProvider}`,
         `MISTRAL_API_KEY=${envValue('MISTRAL_API_KEY')}`,
-        `MISTRAL_MODEL=${envValue('MISTRAL_MODEL', 'mistral-small-latest')}`,
+        // scoring-api caches results per model, so it needs exact versions (no "-latest" aliases)
+        `MISTRAL_MODEL=${envValue('SCORING_MISTRAL_MODEL', 'mistral-small-2603')}`,
         `GEMINI_API_KEY=${envValue('GEMINI_API_KEY')}`,
-        `GEMINI_MODEL=${envValue('GEMINI_MODEL', 'gemini-2.5-flash')}`,
+        `GEMINI_MODEL=${envValue('SCORING_GEMINI_MODEL', 'gemini-2.5-flash')}`,
         `MOCK_MODEL=`,
         `SCORING_WEBHOOK_PRIVATE_JWK=${keyStore.DEPLOY_JWK_SCORING_WEBHOOK}`,
         `SCORING_CLIENT_PUBLIC_JWK=${encodeJwk(publicJwkOf(keyStore.DEPLOY_JWK_BOT_SCORING))}`,
