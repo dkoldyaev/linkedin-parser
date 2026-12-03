@@ -88,41 +88,20 @@ async function main() {
   const devEnv = project.environments?.find((e) => e.name === envName);
   if (!devEnv) throw new Error(`Environment ${envName} not found`);
 
-  const compose = devEnv.compose?.[0];
-  if (!compose) throw new Error(`No compose application found in environment ${envName}`);
+  const composes = devEnv.compose || [];
+  if (composes.length === 0) throw new Error(`No compose application found in environment ${envName}`);
 
-  const composeId = compose.composeId;
-  const composeAppName = compose.appName || compose.name; // used in container names by Dokploy
+  const allContainers = (await dokployRequest('/docker.getContainers')) || [];
 
-  console.log(`📦 Fetching logs for Compose ID: ${composeId}`);
-  const allContainers = await dokployRequest('/docker.getContainers');
-  console.log('Available containers:', allContainers.map(c => c.name).filter(n => n.includes(composeAppName)));
-
-  const appC = allContainers.find(c => c.name?.includes(composeAppName) && c.name?.includes('-app'));
-  const frontendC = allContainers.find(c => c.name?.includes(composeAppName) && c.name?.includes('-frontend'));
-  const mercureC = allContainers.find(c => c.name?.includes(composeAppName) && c.name?.includes('-mercure'));
-  const parserC = allContainers.find(c => c.name?.includes(composeAppName) && c.name?.includes('-parser-api'));
-
-  if (appC) {
-    const logs = await dokployRequest(`/compose.readLogs?composeId=${composeId}&containerId=${appC.containerId}&tail=50`);
-    console.log('--- Symfony App Logs ---\n', logs);
-  } else {
-    console.log('App container not found.');
-  }
-
-  if (frontendC) {
-    const logs = await dokployRequest(`/compose.readLogs?composeId=${composeId}&containerId=${frontendC.containerId}&tail=50`);
-    console.log('--- Next.js Frontend Logs ---\n', logs);
-  }
-
-  if (mercureC) {
-    const logs = await dokployRequest(`/compose.readLogs?composeId=${composeId}&containerId=${mercureC.containerId}&tail=50`);
-    console.log('--- Mercure Logs ---\n', logs);
-  }
-
-  if (parserC) {
-    const logs = await dokployRequest(`/compose.readLogs?composeId=${composeId}&containerId=${parserC.containerId}&tail=50`);
-    console.log('--- Parser API Logs ---\n', logs);
+  // One section per container of every compose stack (app, parser-api, scoring-api, telegram-bot)
+  for (const compose of composes) {
+    const composeAppName = compose.appName || compose.name; // used in container names by Dokploy
+    const containers = allContainers.filter((c) => c.name?.includes(composeAppName));
+    console.log(`\n📦 Compose "${compose.name}" (${compose.composeId}): ${containers.map((c) => c.name).join(', ') || 'no containers'}`);
+    for (const c of containers) {
+      const logs = await dokployRequest(`/compose.readLogs?composeId=${compose.composeId}&containerId=${c.containerId}&tail=50`);
+      console.log(`--- ${c.name} (${c.state}) ---\n`, logs);
+    }
   }
 }
 

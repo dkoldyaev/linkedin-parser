@@ -41,6 +41,8 @@ Options:
   --admin <email>          Assign admin role via Symfony user:make_admin (default: ADMIN_EMAILS from .env or dkoldyaev@gmail.com)
   --skip-deploy            Create and configure environment without triggering deploy
   --check                  Perform HTTP check of deployed services
+  --services <list>        Companion stacks to configure and deploy next to the app
+                           (default: parser-api,scoring-api,telegram-bot; "none" = app only)
   -h, --help               Show help
 
 Examples:
@@ -50,6 +52,14 @@ Examples:
   npm run dokploy:deploy -- dev
   npm run dokploy:deploy -- feature-quiz --branch feature-quiz
   npm run dokploy:deploy -- feature-quiz --mock-data
+  npm run dokploy:deploy -- dev --services parser-api,scoring-api
+
+Companion stacks (one Dokploy compose each, same environment network):
+  parser-api    github.com/dkoldyaev/parser-api    (branch: PARSER_API_BRANCH, default main)
+  scoring-api   github.com/dkoldyaev/scoring-api   (branch: SCORING_API_BRANCH, default main)
+  telegram-bot  github.com/dkoldyaev/telegram-bot  (branch: TELEGRAM_BOT_BRANCH, default main;
+                needs TELEGRAM_BOT_TOKEN in .env, optional BOT_ALLOWED_USER_IDS)
+RS256 key pairs linking the services are generated once and kept in the Dokploy environment env.
 `);
   process.exit(0);
 }
@@ -62,6 +72,7 @@ const runCheck = args.includes('--check');
 const customBranch = getArgValue('--branch');
 const customAppName = getArgValue('--app-name') !== null ? getArgValue('--app-name') : 'app';
 const customAdminArg = getArgValue('--admin');
+const servicesArg = getArgValue('--services');
 
 const positionalArgs = args.filter((a) => {
   if (a.startsWith('--')) return false;
@@ -72,6 +83,7 @@ const positionalArgs = args.filter((a) => {
       '--branch',
       '--app-name',
       '--admin',
+      '--services',
     ].includes(args[prevIdx])
   ) {
     return false;
@@ -185,8 +197,52 @@ function dokployRequest(endpoint, method, body) {
   });
 }
 
+// Companion stacks deployed next to the app compose
+const SATELLITES = [
+  { name: 'parser-api', repo: 'parser-api', service: 'parser-api', port: 4000, branchVar: 'PARSER_API_BRANCH' },
+  { name: 'scoring-api', repo: 'scoring-api', service: 'scoring-api', port: 8000, branchVar: 'SCORING_API_BRANCH' },
+  { name: 'telegram-bot', repo: 'telegram-bot', service: 'telegram-bot', port: 8080, branchVar: 'TELEGRAM_BOT_BRANCH' },
+];
+const selectedSatellites = (() => {
+  if (servicesArg === null) return SATELLITES.map((s) => s.name);
+  if (servicesArg === 'none' || servicesArg === '') return [];
+  const names = servicesArg.split(',').map((s) => s.trim()).filter(Boolean);
+  for (const n of names) {
+    if (!SATELLITES.some((s) => s.name === n)) throw new Error(`Unknown service "${n}" in --services`);
+  }
+  return names;
+})();
+
+function envValue(name, fallback = '') {
+  const value = envVars[name] !== undefined && envVars[name] !== '' ? envVars[name] : process.env[name];
+  return value === undefined || value === '' ? fallback : value;
+}
+
+function parseEnvString(text) {
+  const map = {};
+  for (const line of String(text || '').split('\n')) {
+    const eq = line.indexOf('=');
+    if (eq > 0 && !line.trim().startsWith('#')) map[line.slice(0, eq).trim()] = line.slice(eq + 1);
+  }
+  return map;
+}
+
+// RSA JWKs are passed to the services as base64 JSON (format accepted by parser-api, scoring-api and the bot)
+const encodeJwk = (jwk) => Buffer.from(JSON.stringify(jwk)).toString('base64');
+const decodeJwk = (b64) => JSON.parse(Buffer.from(b64, 'base64').toString('utf8'));
+
+function generatePrivateJwk(kid) {
+  const { privateKey } = crypto.generateKeyPairSync('rsa', { modulusLength: 2048 });
+  return encodeJwk({ ...privateKey.export({ format: 'jwk' }), kid, alg: 'RS256', use: 'sig' });
+}
+
+function publicJwkOf(privateB64) {
+  const { kty, n, e, kid, alg, use } = decodeJwk(privateB64);
+  return { kty, n, e, kid, alg, use };
+}
+
 // 4. Generate Compose environment variables
-function generateComposeEnv({ domainHost, composeAppName, pgAppName, pgUser, pgPassword, pgDbName, redisAppName, redisPassword, adminEmails }) {
+function generateComposeEnv({ domainHost, composeAppName, pgAppName, pgUser, pgPassword, pgDbName, redisAppName, redisPassword, adminEmails, parserApiUrl, parserClientJwk }) {
   const postgresUrl = `postgresql://${pgUser}:${pgPassword}@${pgAppName}:5432/${pgDbName}?serverVersion=16&charset=utf8`;
   const redisUrl = `redis://default:${redisPassword}@${redisAppName}:6379/0`;
   const fullDomain = `https://${domainHost}`;
@@ -195,7 +251,6 @@ function generateComposeEnv({ domainHost, composeAppName, pgAppName, pgUser, pgP
   const appPrefix = composeAppName || envName;
   const backendInternalHost = `${appPrefix}-linkedin-parser-app`;
   const mercureInternalHost = `${appPrefix}-linkedin-parser-mercure`;
-  const parserInternalHost = `${appPrefix}-linkedin-parser-parser-api`;
 
   const jwtSecret = envVars['JWT_SECRET'] || process.env.JWT_SECRET || crypto.randomBytes(36).toString('base64url');
   const mercureJwtSecret = envVars['MERCURE_JWT_SECRET'] || process.env.MERCURE_JWT_SECRET || crypto.randomBytes(36).toString('base64url');
@@ -211,7 +266,9 @@ function generateComposeEnv({ domainHost, composeAppName, pgAppName, pgUser, pgP
     `DATABASE_URL=${postgresUrl}`,
     `BROKER_URL=${redisUrl}`,
     `MESSENGER_TRANSPORT_DSN=doctrine://default?auto_setup=0`,
-    `PARSER_API_URL=http://${parserInternalHost}:4000`,
+    `PARSER_API_URL=${parserApiUrl || ''}`,
+    `PARSER_CLIENT_PRIVATE_JWK=${parserClientJwk || ''}`,
+    `PARSER_JWT_AUDIENCE=parser-api`,
     `LLM_PROVIDER=${llmProvider}`,
     `MISTRAL_API_KEY=${envVars['MISTRAL_API_KEY'] || ''}`,
     `MISTRAL_MODEL=${envVars['MISTRAL_MODEL'] || 'mistral-small-latest'}`,
@@ -298,6 +355,100 @@ async function runSymfonyCliCommandsViaSchedule(composeId, composeAppName, admin
   }
 }
 
+async function ensureCompose(environmentId, existingComposes, name, matchLegacy) {
+  let compose = existingComposes.find((c) => c.name === name) || (matchLegacy ? existingComposes.find(matchLegacy) : null);
+  if (!compose) {
+    console.log(`🚀 Creating compose application "${name}"...`);
+    compose = await dokployRequest('/compose.create', 'POST', {
+      name,
+      environmentId,
+      sourceType: 'github',
+      composeType: 'docker-compose',
+    });
+    console.log(`✅ Compose "${name}" created (ID: ${compose.composeId})`);
+  } else {
+    console.log(`ℹ️  Compose "${compose.name}" already exists (ID: ${compose.composeId})`);
+  }
+  return dokployRequest(`/compose.one?composeId=${compose.composeId}`);
+}
+
+async function configureCompose({ compose, name, repository, branch, githubId, env, serviceNames, networkId, enableSubmodules }) {
+  await dokployRequest('/compose.update', 'POST', {
+    composeId: compose.composeId,
+    name,
+    sourceType: 'github',
+    repository,
+    owner: 'dkoldyaev',
+    branch,
+    githubId,
+    composePath: './docker-compose.yml',
+    composeType: 'docker-compose',
+    enableSubmodules,
+    isolatedDeployment: false,
+    autoDeploy: true,
+    triggerType: 'push',
+    command: '',
+    env,
+    serviceNetworks: serviceNames.map((serviceName) => ({ serviceName, networkIds: [networkId], detachDokployNetwork: false })),
+  });
+  await dokployRequest('/compose.saveEnvironment', 'POST', {
+    composeId: compose.composeId,
+    env,
+    createEnvFile: true,
+  });
+  console.log(`✅ ${name}: dkoldyaev/${repository} (${branch}), services [${serviceNames.join(', ')}] on the environment network`);
+}
+
+async function triggerComposeDeploy(compose, label) {
+  const triggeredAt = Date.now() - 2000;
+  await dokployRequest('/compose.deploy', 'POST', {
+    composeId: compose.composeId,
+    title: `Deploy ${label} (${envName})`,
+    description: `Deploy ${label} for environment ${envName}`,
+    freshVolumes: resetDb,
+  });
+  console.log(`✅ Deployment of ${label} triggered`);
+  return triggeredAt;
+}
+
+async function waitForDeployment(compose, label, triggeredAt, dashboardUrl) {
+  const deployTimeoutMs = 20 * 60 * 1000;
+  const deployStart = Date.now();
+  console.log(`\n⏳ Waiting for ${label} build and deployment...`);
+  while (Date.now() - deployStart < deployTimeoutMs) {
+    let deployments = null;
+    try {
+      deployments = await dokployRequest(`/deployment.allByCompose?composeId=${compose.composeId}`);
+    } catch (pollErr) {
+      process.stdout.write(`  ... waiting for Dokploy API during heavy build (${Math.round((Date.now() - deployStart) / 1000)}s): ${pollErr.message.slice(0, 60)}\r`);
+      await new Promise((r) => setTimeout(r, 5000));
+      continue;
+    }
+    const latest = deployments?.[0];
+    if (latest && new Date(latest.createdAt).getTime() >= triggeredAt) {
+      if (latest.status === 'done') {
+        console.log(`\n\x1b[32m✅ ${label} deployed (${Math.round((Date.now() - deployStart) / 1000)}s)\x1b[0m`);
+        return;
+      }
+      if (latest.status === 'error') {
+        let errorLog = '';
+        try {
+          errorLog = await dokployRequest(`/deployment.readLogs?deploymentId=${latest.deploymentId}&tail=50`);
+        } catch {
+          // ignore
+        }
+        console.error(`\n\x1b[31m❌ ${label} deployment failed: ${latest.errorMessage || 'Docker command failed'}\x1b[0m`);
+        if (errorLog) console.error('\nBuild logs:\n', errorLog);
+        console.error(`\n🌐 Build logs in Dokploy dashboard:\n  ${dashboardUrl}/compose/${compose.composeId}\n`);
+        throw new Error(`${label} deployment failed`);
+      }
+      process.stdout.write(`  ... ${label}: \x1b[33m${latest.status}\x1b[0m (${Math.round((Date.now() - deployStart) / 1000)}s)\r`);
+    }
+    await new Promise((r) => setTimeout(r, 4000));
+  }
+  throw new Error(`${label}: deployment timeout reached (20 minutes). Please check Dokploy dashboard.`);
+}
+
 async function main() {
   console.log(`\n\x1b[36m=== Dokploy Deployment: "${envName}" ===\x1b[0m\n`);
   console.log(`📌 Git branch: \x1b[32m${gitBranch}\x1b[0m`);
@@ -308,9 +459,7 @@ async function main() {
   if (enableMockLlm) {
     console.log(`📌 Mock LLM service: \x1b[33mENABLED (LLM_PROVIDER=mock)\x1b[0m`);
   }
-  if (enableMockLlm) {
-    console.log(`📌 Mock LLM service: \x1b[33mENABLED (LLM_PROVIDER=mock)\x1b[0m`);
-  }
+  console.log(`📌 Companion stacks: \x1b[32m${selectedSatellites.join(', ') || 'none'}\x1b[0m`);
 
   // 1. Fetch Project and GitHub provider
   console.log(`🔍 Connecting to Dokploy and searching for project "${projectName}"...`);
@@ -459,28 +608,58 @@ async function main() {
     console.log(`ℹ️  Redis ready: ${redisService.appName}`);
   }
 
-  // 6. Find or Create Compose Application
-  console.log('\n📦 Checking Compose application...');
+  // 6. Find or Create Compose Applications (app + companion stacks)
+  console.log('\n📦 Checking Compose applications...');
   const existingComposes = envDetails.compose || [];
-  let composeApp = existingComposes.find((c) => c.name === customAppName) || existingComposes[0];
+  let composeApp = await ensureCompose(
+    environmentId,
+    existingComposes,
+    customAppName,
+    (c) => !SATELLITES.some((sat) => sat.name === c.name),
+  );
+  const composeId = composeApp.composeId;
 
-  if (!composeApp) {
-    console.log(`🚀 Creating compose application "${customAppName}"...`);
-    composeApp = await dokployRequest('/compose.create', 'POST', {
-      name: customAppName,
-      environmentId: environmentId,
-      sourceType: 'github',
-      composeType: 'docker-compose',
-    });
-    console.log(`✅ Compose application created (ID: ${composeApp.composeId})`);
-  } else {
-    console.log(`ℹ️  Compose application already exists (ID: ${composeApp.composeId}, name: ${composeApp.name})`);
+  const telegramToken = envValue('TELEGRAM_BOT_TOKEN');
+  const satellites = {};
+  for (const sat of SATELLITES) {
+    const existing = existingComposes.find((c) => c.name === sat.name);
+    let selected = selectedSatellites.includes(sat.name);
+    if (selected && sat.name === 'telegram-bot' && !telegramToken) {
+      const existingToken = existing
+        ? parseEnvString((await dokployRequest(`/compose.one?composeId=${existing.composeId}`)).env).TELEGRAM_BOT_TOKEN
+        : '';
+      if (!existingToken) {
+        console.log('\x1b[33m⚠️  TELEGRAM_BOT_TOKEN is not set (.env or process env): telegram-bot is skipped.\x1b[0m');
+        selected = false;
+      }
+    }
+    if (!selected && !existing) continue;
+    const compose = selected
+      ? await ensureCompose(environmentId, existingComposes, sat.name)
+      : await dokployRequest(`/compose.one?composeId=${existing.composeId}`);
+    satellites[sat.name] = {
+      ...sat,
+      compose,
+      selected,
+      currentEnv: parseEnvString(compose.env),
+      url: `http://${compose.appName}-linkedin-parser-${sat.service}:${sat.port}`,
+    };
   }
 
-  const composeId = composeApp.composeId;
-  composeApp = await dokployRequest(`/compose.one?composeId=${composeId}`);
+  // 7. Inter-service RS256 keys: generated once, kept in the environment env (DEPLOY_JWK_*)
+  const envStore = parseEnvString(envDetails.env);
+  const keyStore = {};
+  for (const [key, kid] of [
+    ['DEPLOY_JWK_APP_PARSER', `app-parser-${envName}`],
+    ['DEPLOY_JWK_BOT_PARSER', `bot-parser-${envName}`],
+    ['DEPLOY_JWK_BOT_SCORING', `bot-scoring-${envName}`],
+    ['DEPLOY_JWK_PARSER_WEBHOOK', `parser-webhook-${envName}`],
+    ['DEPLOY_JWK_SCORING_WEBHOOK', `scoring-webhook-${envName}`],
+  ]) {
+    keyStore[key] = envStore[key] || generatePrivateJwk(kid);
+  }
 
-  // 7. Generate and save environment variables
+  // 8. Generate and save environment variables
   const DOKPLOY_BASE_DOMAIN = envVars['DOKPLOY_BASE_DOMAIN'] || process.env.DOKPLOY_BASE_DOMAIN || '.linkedinparser.build.dkoldyaev.com';
   const normalizedBase = DOKPLOY_BASE_DOMAIN.startsWith('.') ? DOKPLOY_BASE_DOMAIN : `.${DOKPLOY_BASE_DOMAIN}`;
   const projectSlug = projectName.replace(/[^a-zA-Z0-9]/g, '');
@@ -488,6 +667,10 @@ async function main() {
     ? `${envName}${normalizedBase}`
     : `${envName}.${projectSlug}${normalizedBase}`;
   const adminEmails = customAdminArg || envVars['ADMIN_EMAILS'] || 'dkoldyaev@gmail.com';
+  const llmProvider = (enableMockLlm || enableMockData) ? 'mock' : envValue('LLM_PROVIDER', 'mistral');
+  const parserSat = satellites['parser-api'];
+  const scoringSat = satellites['scoring-api'];
+  const botSat = satellites['telegram-bot'];
 
   const composeEnv = generateComposeEnv({
     domainHost,
@@ -499,56 +682,103 @@ async function main() {
     redisAppName: redisService.appName,
     redisPassword: redisService.databasePassword,
     adminEmails,
+    parserApiUrl: parserSat?.url,
+    parserClientJwk: parserSat ? keyStore.DEPLOY_JWK_APP_PARSER : '',
   });
 
-  const serviceNetworks = [
-    { serviceName: 'frontend', networkIds: [envNet.networkId], detachDokployNetwork: false },
-    { serviceName: 'app', networkIds: [envNet.networkId], detachDokployNetwork: false },
-    { serviceName: 'mercure', networkIds: [envNet.networkId], detachDokployNetwork: false },
-    { serviceName: 'parser-api', networkIds: [envNet.networkId], detachDokployNetwork: false },
-  ];
+  const satelliteEnvs = {
+    'parser-api': () => [
+      `APP_NAME_PREFIX=${parserSat.compose.appName}`,
+      `LOG_LEVEL=info`,
+      `PARSER_CLIENT_PUBLIC_JWK=${encodeJwk({
+        keys: [publicJwkOf(keyStore.DEPLOY_JWK_APP_PARSER), publicJwkOf(keyStore.DEPLOY_JWK_BOT_PARSER)],
+      })}`,
+      `PARSER_WEBHOOK_PRIVATE_JWK=${keyStore.DEPLOY_JWK_PARSER_WEBHOOK}`,
+      `PARSER_JWT_AUDIENCE=parser-api`,
+    ],
+    'scoring-api': () => {
+      const scoringUrl = scoringSat.url;
+      return [
+        `APP_NAME_PREFIX=${scoringSat.compose.appName}`,
+        `APP_SECRET=${scoringSat.currentEnv.APP_SECRET || crypto.randomBytes(24).toString('hex')}`,
+        `APP_URL=${scoringUrl}`,
+        `DEFAULT_URI=${scoringUrl}`,
+        `DATABASE_URL=postgresql://${pgService.databaseUser}:${pgService.databasePassword}@${pgService.appName}:5432/scoring_api?serverVersion=16&charset=utf8`,
+        `MESSENGER_TRANSPORT_DSN=doctrine://default`,
+        `LLM_PROVIDER=${llmProvider}`,
+        `MISTRAL_API_KEY=${envValue('MISTRAL_API_KEY')}`,
+        `MISTRAL_MODEL=${envValue('MISTRAL_MODEL', 'mistral-small-latest')}`,
+        `GEMINI_API_KEY=${envValue('GEMINI_API_KEY')}`,
+        `GEMINI_MODEL=${envValue('GEMINI_MODEL', 'gemini-2.5-flash')}`,
+        `MOCK_MODEL=`,
+        `SCORING_WEBHOOK_PRIVATE_JWK=${keyStore.DEPLOY_JWK_SCORING_WEBHOOK}`,
+        `SCORING_CLIENT_PUBLIC_JWK=${encodeJwk(publicJwkOf(keyStore.DEPLOY_JWK_BOT_SCORING))}`,
+      ];
+    },
+    'telegram-bot': () => [
+      `APP_NAME_PREFIX=${botSat.compose.appName}`,
+      `LOG_LEVEL=info`,
+      `TELEGRAM_BOT_TOKEN=${telegramToken || botSat.currentEnv.TELEGRAM_BOT_TOKEN}`,
+      `BOT_ALLOWED_USER_IDS=${envValue('BOT_ALLOWED_USER_IDS', botSat.currentEnv.BOT_ALLOWED_USER_IDS || '')}`,
+      `BOT_LANGUAGE=${envValue('BOT_LANGUAGE', 'ru')}`,
+      `BOT_PUBLIC_URL=${botSat.url}`,
+      `PARSER_API_URL=${parserSat?.url || ''}`,
+      `PARSER_CLIENT_PRIVATE_JWK=${keyStore.DEPLOY_JWK_BOT_PARSER}`,
+      `PARSER_JWT_AUDIENCE=parser-api`,
+      `SCORING_API_URL=${scoringSat?.url || ''}`,
+      `SCORING_CLIENT_PRIVATE_JWK=${keyStore.DEPLOY_JWK_BOT_SCORING}`,
+      `SCORING_WEBHOOK_PUBLIC_JWK=${encodeJwk(publicJwkOf(keyStore.DEPLOY_JWK_SCORING_WEBHOOK))}`,
+      `SCORING_LLM_PROVIDER=${enableMockLlm || enableMockData ? 'mock' : ''}`,
+    ],
+  };
+  if (botSat?.selected && (!parserSat || !scoringSat)) {
+    throw new Error('telegram-bot needs parser-api and scoring-api in the same environment (add them to --services).');
+  }
+  if (botSat?.selected && !envValue('BOT_ALLOWED_USER_IDS', botSat.currentEnv.BOT_ALLOWED_USER_IDS || '')) {
+    console.log('\x1b[33m⚠️  BOT_ALLOWED_USER_IDS is empty: any Telegram user can run scorings with this bot.\x1b[0m');
+  }
 
-  console.log('\n⚙️  Configuring Compose application settings...');
-  await dokployRequest('/compose.update', 'POST', {
-    composeId: composeId,
+  console.log('\n⚙️  Configuring Compose applications...');
+  await configureCompose({
+    compose: composeApp,
     name: customAppName,
-    sourceType: 'github',
     repository: projectName,
-    owner: 'dkoldyaev',
     branch: gitBranch,
-    githubId: githubId,
-    composePath: './docker-compose.yml',
-    composeType: 'docker-compose',
+    githubId,
+    env: composeEnv,
+    serviceNames: ['frontend', 'app', 'mercure'],
+    networkId: envNet.networkId,
     enableSubmodules: true,
-    isolatedDeployment: false,
-    autoDeploy: true,
-    triggerType: 'push',
-    command: '',
-    env: composeEnv,
-    serviceNetworks,
   });
 
-  await dokployRequest('/compose.saveEnvironment', 'POST', {
-    composeId: composeId,
-    env: composeEnv,
-    createEnvFile: true,
-  });
+  for (const sat of Object.values(satellites).filter((s) => s.selected)) {
+    await configureCompose({
+      compose: sat.compose,
+      name: sat.name,
+      repository: sat.repo,
+      branch: envValue(sat.branchVar, 'main'),
+      githubId,
+      env: satelliteEnvs[sat.name]().join('\n'),
+      serviceNames: [sat.service],
+      networkId: envNet.networkId,
+      enableSubmodules: false,
+    });
+  }
 
+  // The environment env mirrors the app env and stores the inter-service keys for the next run
+  const keyLines = Object.entries(keyStore).map(([k, v]) => `${k}=${v}`).join('\n');
   await dokployRequest('/environment.update', 'POST', {
     environmentId: environmentId,
-    env: composeEnv,
+    env: `${composeEnv}\n${keyLines}`,
   });
-
-  console.log(`✅ Repository dkoldyaev/${projectName} (${gitBranch}), composePath: ./docker-compose.yml`);
   console.log('✅ Environment variables saved (compose + environment level)');
-  console.log(`✅ Connected services (frontend, app, mercure, parser-api) to isolated network "${envNetName}"`);
 
-  // 8. Setup Traefik Domains
+  // 9. Setup Traefik Domains
   console.log('\n🌐 Configuring Traefik domain routes...');
   const existingDomains = (await dokployRequest(`/domain.byComposeId?composeId=${composeId}`)) || [];
 
   const requiredDomains = [
-    { host: domainHost, path: '/', port: 3000, serviceName: 'frontend', label: 'Vite SPA Frontend' },
+    { host: domainHost, path: '/', port: 3000, serviceName: 'frontend', label: 'Next.js Frontend' },
     { host: domainHost, path: '/api', port: 8000, serviceName: 'app', label: 'Symfony Backend API' },
     { host: domainHost, path: '/admin', port: 8000, serviceName: 'app', label: 'Symfony EasyAdmin' },
     { host: domainHost, path: '/bundles', port: 8000, serviceName: 'app', label: 'Symfony Bundle Assets' },
@@ -604,68 +834,32 @@ async function main() {
     }
   }
 
-  // 9. Trigger Deploy
+  // 10. Trigger Deploy: companion stacks first, then the app, the bot last
+  const dashboardUrl = `${DOKPLOY_URL_RAW}/dashboard/project/${projectId}/environment/${environmentId}`;
   if (skipDeploy) {
     console.log('\n⏩ Flag --skip-deploy: deployment skipped.');
   } else {
-    console.log('\n🚀 Triggering compose stack deployment...');
-    const deployTriggerTime = Date.now() - 2000;
-    await dokployRequest('/compose.deploy', 'POST', {
-      composeId: composeId,
-      title: `Deploy Compose (${envName})`,
-      description: `Deploy compose for environment ${envName}, branch ${gitBranch}`,
-      freshVolumes: resetDb,
-    });
-    console.log('✅ Deployment triggered!');
-
-    console.log('\n⏳ Waiting for build and deployment to finish...');
-    const deployTimeoutMs = 20 * 60 * 1000;
-    const deployStart = Date.now();
-    let finishedDeployment = null;
-
-    while (Date.now() - deployStart < deployTimeoutMs) {
-      let deployments = null;
-      try {
-        deployments = await dokployRequest(`/deployment.allByCompose?composeId=${composeId}`);
-      } catch (pollErr) {
-        process.stdout.write(`  ... waiting for Dokploy API during heavy build (${Math.round((Date.now() - deployStart) / 1000)}s): ${pollErr.message.slice(0, 60)}\r`);
-        await new Promise((r) => setTimeout(r, 5000));
-        continue;
-      }
-      const latest = deployments?.[0];
-
-      if (latest && new Date(latest.createdAt).getTime() >= deployTriggerTime) {
-        if (latest.status === 'done') {
-          finishedDeployment = latest;
-          console.log(`\n\n\x1b[32m✅ Deployment successfully completed in ${Math.round((Date.now() - deployStart) / 1000)}s!\x1b[0m`);
-          break;
-        }
-        if (latest.status === 'error') {
-          let errorLog = '';
-          try {
-            errorLog = await dokployRequest(`/deployment.readLogs?deploymentId=${latest.deploymentId}&tail=50`);
-          } catch {
-            // ignore
-          }
-          console.error(`\n\n\x1b[31m❌ Deployment failed with error: ${latest.errorMessage || 'Docker command failed'}\x1b[0m`);
-          if (errorLog) {
-            console.error('\nBuild logs:\n', errorLog);
-          }
-          console.error(`\n🌐 View detailed build logs in Dokploy dashboard:\n  ${DOKPLOY_URL_RAW}/dashboard/project/${projectId}/environment/${environmentId}/compose/${composeId}\n`);
-          process.exit(1);
-        }
-        process.stdout.write(`  ... deployment status: \x1b[33m${latest.status}\x1b[0m (${Math.round((Date.now() - deployStart) / 1000)}s)\r`);
-      }
-
-      await new Promise((r) => setTimeout(r, 4000));
+    console.log('\n🚀 Triggering deployments...');
+    const order = [parserSat, scoringSat, { name: customAppName, compose: composeApp, selected: true }, botSat]
+      .filter((x) => x?.selected);
+    const triggered = [];
+    for (const item of order) {
+      triggered.push({ ...item, triggeredAt: await triggerComposeDeploy(item.compose, item.name) });
     }
-
-    if (!finishedDeployment) {
-      throw new Error('Deployment timeout reached (20 minutes). Please check Dokploy dashboard.');
+    const failures = [];
+    for (const item of triggered) {
+      try {
+        await waitForDeployment(item.compose, item.name, item.triggeredAt, dashboardUrl);
+      } catch (err) {
+        failures.push(err.message);
+      }
+    }
+    if (failures.length) {
+      throw new Error(failures.join('; '));
     }
   }
 
-  // 10. Wait for app and frontend containers to start and become ready
+  // 11. Wait for app and frontend containers to start and become ready
   if (!skipDeploy) {
     console.log('\n\x1b[34m🔍 Waiting for app and frontend containers to start up...\x1b[0m');
     const containerWaitStart = Date.now();
@@ -701,7 +895,7 @@ async function main() {
       }
     }
 
-    // 11. Execute Symfony CLI commands (user:create, user:make_admin, mock:create)
+    // 12. Execute Symfony CLI commands (user:create, user:make_admin, mock:create)
     await runSymfonyCliCommandsViaSchedule(
       composeId,
       composeApp.appName,
@@ -710,7 +904,7 @@ async function main() {
     );
   }
 
-  // 12. Optional Health Check
+  // 13. Optional Health Check
   if (runCheck) {
     console.log('\n--- VERIFYING DEPLOYED ENVIRONMENT ---');
     try {
@@ -752,6 +946,9 @@ async function main() {
   console.log(`📡 Mercure SSE:        https://${domainHost}/.well-known/mercure`);
   console.log(`🐘 Postgres AppName:   ${pgService.appName}`);
   console.log(`🔴 Redis AppName:      ${redisService.appName}`);
+  for (const sat of Object.values(satellites)) {
+    console.log(`🧩 ${sat.name.padEnd(18)}${sat.url}${sat.selected ? '' : ' (not reconfigured)'}`);
+  }
   console.log(`🌿 Git Branch:         ${gitBranch}\n`);
 }
 
