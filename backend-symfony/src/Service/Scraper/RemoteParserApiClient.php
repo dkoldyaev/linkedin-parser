@@ -6,6 +6,7 @@ namespace App\Service\Scraper;
 
 use App\Security\ParserApiTokenSigner;
 use Psr\Log\LoggerInterface;
+use Symfony\Contracts\HttpClient\Exception\TransportExceptionInterface;
 use Symfony\Contracts\HttpClient\HttpClientInterface;
 
 /**
@@ -13,6 +14,10 @@ use Symfony\Contracts\HttpClient\HttpClientInterface;
  *
  * Sends `url` (parser-api downloads the page itself, SSRF-protected) or `url` + `html`
  * (page captured by the extension) with an RS256 Bearer JWT, see ParserApiTokenSigner.
+ *
+ * Temporary failures (parser-api unreachable, rate limit / 5xx of the vacancy site) throw
+ * ParserApiUnavailableException so that the Messenger handler retries the message later;
+ * permanent ones (page cannot be parsed) fall back to a stub built from the URL.
  */
 class RemoteParserApiClient
 {
@@ -49,27 +54,40 @@ class RemoteParserApiClient
                     'timeout' => 45.0,
                 ]);
                 $statusCode = $response->getStatusCode();
-                $data = $response->toArray(false);
-                $vacancy = is_array($data['vacancy'] ?? null) ? $data['vacancy'] : null;
-                if ($statusCode === 200 && $vacancy !== null && !empty($vacancy['source'])) {
-                    if (empty($vacancy['url'])) {
-                        $vacancy['url'] = is_string($data['url'] ?? null) ? $data['url'] : $url;
-                    }
-
-                    return $vacancy;
-                }
-                $this->logger->warning(sprintf(
-                    'RemoteParserApiClient: parser-api returned HTTP %d for %s: %s',
-                    $statusCode,
-                    $url,
-                    is_string($data['detail'] ?? null) ? $data['detail'] : 'no vacancy',
-                ));
-            } catch (\Throwable $e) {
-                $this->logger->warning(sprintf('RemoteParserApiClient: error from parser-api: %s', $e->getMessage()));
+            } catch (TransportExceptionInterface $e) {
+                throw new ParserApiUnavailableException(sprintf('parser-api is unreachable: %s', $e->getMessage()), null, $e);
             }
+
+            try {
+                $data = $response->toArray(false);
+            } catch (\Throwable) {
+                $data = [];
+            }
+
+            $vacancy = is_array($data['vacancy'] ?? null) ? $data['vacancy'] : null;
+            if ($statusCode === 200 && $vacancy !== null && !empty($vacancy['source'])) {
+                if (empty($vacancy['url'])) {
+                    $vacancy['url'] = is_string($data['url'] ?? null) ? $data['url'] : $url;
+                }
+
+                return $vacancy;
+            }
+
+            $detail = is_string($data['detail'] ?? null) ? $data['detail'] : 'no vacancy';
+            // Temporary: parser-api overloaded/crashed (5xx, 429) or the site refused for now (502 retryable: 429, 5xx, timeout)
+            $retryable = $statusCode === 429
+                || ($statusCode >= 500 && ($statusCode !== 502 || ($data['retryable'] ?? true) !== false));
+            if ($retryable) {
+                $retryAfter = is_int($data['retry_after'] ?? null) ? $data['retry_after'] : null;
+                throw new ParserApiUnavailableException(
+                    sprintf('parser-api returned HTTP %d for %s: %s', $statusCode, $url, $detail),
+                    $retryAfter,
+                );
+            }
+            $this->logger->warning(sprintf('RemoteParserApiClient: parser-api returned HTTP %d for %s: %s', $statusCode, $url, $detail));
         }
 
-        // Safe fallback if parser-api returns non-200 or is unavailable
+        // Permanent failure or parser-api not configured: stub built from the URL
         $parsedUrl = parse_url($url);
         $domain = isset($parsedUrl['host']) ? str_replace('www.', '', (string)$parsedUrl['host']) : 'Unknown';
 

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Tests\Unit;
 
 use App\Security\ParserApiTokenSigner;
+use App\Service\Scraper\ParserApiUnavailableException;
 use App\Service\Scraper\RemoteParserApiClient;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\NullLogger;
@@ -79,7 +80,7 @@ final class ParserApiClientTest extends TestCase
         $http = new MockHttpClient(function (string $m, string $u, array $options) use (&$body) {
             $body = json_decode($options['body'], true);
 
-            return new MockResponse('{"detail":"Upstream responded with HTTP 999"}', ['http_code' => 502]);
+            return new MockResponse('{"detail":"Upstream responded with HTTP 404","retryable":false}', ['http_code' => 502]);
         });
         $client = new RemoteParserApiClient($http, 'http://parser-api:4000', new ParserApiTokenSigner(self::$keys['jwk']), new NullLogger());
 
@@ -88,6 +89,32 @@ final class ParserApiClientTest extends TestCase
         self::assertSame('<html>x</html>', $body['html']);
         self::assertSame('LinkedIn', $result['source']);
         self::assertNull($result['title']);
+    }
+
+    public function testThrowsRetryableErrorWhenSiteRateLimits(): void
+    {
+        $http = new MockHttpClient(new MockResponse(
+            '{"detail":"Upstream responded with HTTP 429","upstream_status":429,"retryable":true,"retry_after":60}',
+            ['http_code' => 502],
+        ));
+        $client = new RemoteParserApiClient($http, 'http://parser-api:4000', new ParserApiTokenSigner(self::$keys['jwk']), new NullLogger());
+
+        try {
+            $client->parseJob('https://www.linkedin.com/jobs/view/1/', null);
+            self::fail('Expected ParserApiUnavailableException');
+        } catch (ParserApiUnavailableException $e) {
+            self::assertStringContainsString('HTTP 429', $e->getMessage());
+            self::assertSame(60, $e->getRetryAfterSeconds());
+        }
+    }
+
+    public function testThrowsRetryableErrorWhenParserApiIsUnreachable(): void
+    {
+        $http = new MockHttpClient(new MockResponse('', ['error' => 'Could not resolve host: parser-api']));
+        $client = new RemoteParserApiClient($http, 'http://parser-api:4000', new ParserApiTokenSigner(self::$keys['jwk']), new NullLogger());
+
+        $this->expectException(ParserApiUnavailableException::class);
+        $client->parseJob('https://career.habr.com/vacancies/1', null);
     }
 
     public function testSkipsRequestWithoutKey(): void

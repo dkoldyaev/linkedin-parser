@@ -10,6 +10,7 @@ use App\Entity\Vacancy;
 use App\Message\ProcessJobUrlMessage;
 use App\Service\Llm\LlmManager;
 use App\Service\Mercure\MercurePublisherService;
+use App\Service\Scraper\ParserApiUnavailableException;
 use App\Service\Scraper\RemoteParserApiClient;
 use Doctrine\ORM\EntityManagerInterface;
 use Psr\Log\LoggerInterface;
@@ -60,9 +61,9 @@ class ProcessJobUrlHandler
             );
             $this->entityManager->persist($item);
         } else {
+            // Attempts are counted on the queue item: the message is redelivered unchanged on retry
             $item->setStatus('processing');
             $item->setStage('scraping');
-            $item->setAttempts($message->getAttempts());
             $item->setUpdatedAt($now);
         }
         $this->entityManager->flush();
@@ -136,7 +137,7 @@ class ProcessJobUrlHandler
                 'exception' => $e,
             ]);
 
-            $attempts = $message->getAttempts() + 1;
+            $attempts = $item->getAttempts() + 1;
             $item->setAttempts($attempts);
             $item->setError($e->getMessage());
             $item->setUpdatedAt(new \DateTimeImmutable());
@@ -145,10 +146,13 @@ class ProcessJobUrlHandler
                 $item->setStatus('pending');
                 $this->entityManager->flush();
 
+                // Site rate limit: wait as long as it asked (Retry-After), otherwise the transport retry strategy applies
+                $retryAfter = $e instanceof ParserApiUnavailableException ? $e->getRetryAfterSeconds() : null;
                 throw new RecoverableMessageHandlingException(
                     sprintf('Task %s failed (attempt %d/%d): %s', $message->getTaskId(), $attempts, self::MAX_ATTEMPTS, $e->getMessage()),
                     0,
-                    $e
+                    $e,
+                    $retryAfter !== null && $retryAfter > 0 ? min($retryAfter, 3600) * 1000 : null,
                 );
             }
 
