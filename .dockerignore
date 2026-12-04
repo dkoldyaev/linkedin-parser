@@ -24,3 +24,6 @@ tests
 packages/parsers/dist
 packages/ui-kit/dist
 packages/ui-kit/storybook-static
+
+# Symfony runtime cache/logs from host runs must never reach the image (stale compiled routes/container)
+backend-symfony/var
