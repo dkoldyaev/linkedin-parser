@@ -242,7 +242,7 @@ function publicJwkOf(privateB64) {
 }
 
 // 4. Generate Compose environment variables
-function generateComposeEnv({ domainHost, composeAppName, pgAppName, pgUser, pgPassword, pgDbName, redisAppName, redisPassword, adminEmails, parserApiUrl, parserClientJwk }) {
+function generateComposeEnv({ domainHost, composeAppName, pgAppName, pgUser, pgPassword, pgDbName, redisAppName, redisPassword, adminEmails, parserApiUrl, parserClientJwk, scoringApiUrl, scoringClientJwk, scoringWebhookPublicJwk, scoringLlmProvider }) {
   const postgresUrl = `postgresql://${pgUser}:${pgPassword}@${pgAppName}:5432/${pgDbName}?serverVersion=16&charset=utf8`;
   const redisUrl = `redis://default:${redisPassword}@${redisAppName}:6379/0`;
   const fullDomain = `https://${domainHost}`;
@@ -270,6 +270,11 @@ function generateComposeEnv({ domainHost, composeAppName, pgAppName, pgUser, pgP
     `PARSER_API_URL=${parserApiUrl || ''}`,
     `PARSER_CLIENT_PRIVATE_JWK=${parserClientJwk || ''}`,
     `PARSER_JWT_AUDIENCE=parser-api`,
+    `SCORING_API_URL=${scoringApiUrl || ''}`,
+    `SCORING_CLIENT_PRIVATE_JWK=${scoringClientJwk || ''}`,
+    `SCORING_WEBHOOK_PUBLIC_JWK=${scoringWebhookPublicJwk || ''}`,
+    `SCORING_WEBHOOK_URL=${scoringApiUrl ? `http://${backendInternalHost}:8000/api/v2/webhooks/scoring` : ''}`,
+    `SCORING_LLM_PROVIDER=${scoringLlmProvider || ''}`,
     `LLM_PROVIDER=${llmProvider}`,
     `MISTRAL_API_KEY=${envVars['MISTRAL_API_KEY'] || ''}`,
     `MISTRAL_MODEL=${envVars['MISTRAL_MODEL'] || 'mistral-small-latest'}`,
@@ -657,6 +662,7 @@ async function main() {
     ['DEPLOY_JWK_APP_PARSER', `app-parser-${envName}`],
     ['DEPLOY_JWK_BOT_PARSER', `bot-parser-${envName}`],
     ['DEPLOY_JWK_BOT_SCORING', `bot-scoring-${envName}`],
+    ['DEPLOY_JWK_APP_SCORING', `app-scoring-${envName}`],
     ['DEPLOY_JWK_PARSER_WEBHOOK', `parser-webhook-${envName}`],
     ['DEPLOY_JWK_SCORING_WEBHOOK', `scoring-webhook-${envName}`],
   ]) {
@@ -693,6 +699,10 @@ async function main() {
     adminEmails,
     parserApiUrl: parserSat?.url,
     parserClientJwk: parserSat ? keyStore.DEPLOY_JWK_APP_PARSER : '',
+    scoringApiUrl: scoringSat?.url,
+    scoringClientJwk: scoringSat ? keyStore.DEPLOY_JWK_APP_SCORING : '',
+    scoringWebhookPublicJwk: scoringSat ? encodeJwk(publicJwkOf(keyStore.DEPLOY_JWK_SCORING_WEBHOOK)) : '',
+    scoringLlmProvider: enableMockLlm || enableMockData ? 'mock' : '',
   });
 
   const satelliteEnvs = {
@@ -722,7 +732,9 @@ async function main() {
         `GEMINI_MODEL=${envValue('SCORING_GEMINI_MODEL', 'gemini-2.5-flash')}`,
         `MOCK_MODEL=`,
         `SCORING_WEBHOOK_PRIVATE_JWK=${keyStore.DEPLOY_JWK_SCORING_WEBHOOK}`,
-        `SCORING_CLIENT_PUBLIC_JWK=${encodeJwk(publicJwkOf(keyStore.DEPLOY_JWK_BOT_SCORING))}`,
+        `SCORING_CLIENT_PUBLIC_JWK=${encodeJwk({
+          keys: [publicJwkOf(keyStore.DEPLOY_JWK_APP_SCORING), publicJwkOf(keyStore.DEPLOY_JWK_BOT_SCORING)],
+        })}`,
       ];
     },
     'telegram-bot': () => [
