@@ -31,3 +31,22 @@ services:
         arguments:
             $privateJwk: '%env(string:PARSER_CLIENT_PRIVATE_JWK)%'
             $audience: '%env(string:PARSER_JWT_AUDIENCE)%'
+
+    app.scoring_api_token_signer:
+        class: App\Security\ParserApiTokenSigner
+        arguments:
+            $privateJwk: '%env(string:SCORING_CLIENT_PRIVATE_JWK)%'
+            $audience: 'scoring-api'
+            $configName: 'SCORING_CLIENT_PRIVATE_JWK'
+
+    App\Service\Scoring\ScoringApiClient:
+        arguments:
+            $tokenSigner: '@app.scoring_api_token_signer'
+            $scoringApiUrl: '%env(string:SCORING_API_URL)%'
+            $webhookUrl: '%env(string:SCORING_WEBHOOK_URL)%'
+            $llmProvider: '%env(string:SCORING_LLM_PROVIDER)%'
+            $llmModel: '%env(string:SCORING_LLM_MODEL)%'
+
+    App\Security\ScoringWebhookVerifier:
+        arguments:
+            $publicJwk: '%env(string:SCORING_WEBHOOK_PUBLIC_JWK)%'

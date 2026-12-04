@@ -8,20 +8,35 @@ use App\Entity\ApprovedCV;
 use App\Entity\ProcessingQueueItem;
 use App\Entity\User;
 use App\Entity\Vacancy;
+use App\Entity\UserSetting;
 use App\Entity\VacancyCVAnalysis;
 use App\Message\ScoreVacancyMessage;
-use App\Service\Llm\LlmManager;
 use App\Service\Mercure\MercurePublisherService;
+use App\Service\Scoring\ScoringApiClient;
+use App\Service\Scoring\ScoringApiUnavailableException;
+use App\Service\Scoring\ScoringReportMapper;
 use Doctrine\ORM\EntityManagerInterface;
 use Psr\Log\LoggerInterface;
+use Symfony\Component\Messenger\Exception\RecoverableMessageHandlingException;
 use Symfony\Component\Messenger\MessageBusInterface;
 use Symfony\Component\Serializer\SerializerInterface;
 use Symfony\Component\Uid\Uuid;
 
+/**
+ * Vacancy-to-CV scoring through the standalone scoring-api.
+ *
+ * Flow: a ScoreVacancyMessage submits a task to scoring-api (handleScoreMessage); scoring-api processes it
+ * asynchronously and POSTs the v3.1 report to the app webhook, which calls applyScoringWebhook().
+ * The queue item for the vacancy stays "processing" until the webhook arrives.
+ */
 class VacancyScoringService
 {
+    public const SCORING_POLICY_VERSION = 'scoring-api-v3.1';
+    private const MAX_SUBMIT_ATTEMPTS = 4;
+
     private EntityManagerInterface $entityManager;
-    private LlmManager $llmManager;
+    private ScoringApiClient $scoringApi;
+    private ScoringReportMapper $reportMapper;
     private MercurePublisherService $mercure;
     private MessageBusInterface $messageBus;
     private SerializerInterface $serializer;
@@ -29,18 +44,36 @@ class VacancyScoringService
 
     public function __construct(
         EntityManagerInterface $entityManager,
-        LlmManager $llmManager,
+        ScoringApiClient $scoringApi,
+        ScoringReportMapper $reportMapper,
         MercurePublisherService $mercure,
         MessageBusInterface $messageBus,
         SerializerInterface $serializer,
         LoggerInterface $logger
     ) {
         $this->entityManager = $entityManager;
-        $this->llmManager = $llmManager;
+        $this->scoringApi = $scoringApi;
+        $this->reportMapper = $reportMapper;
         $this->mercure = $mercure;
         $this->messageBus = $messageBus;
         $this->serializer = $serializer;
         $this->logger = $logger;
+    }
+
+    public static function buildExternalId(int $vacancyId, int $userId, int $cvRevision): string
+    {
+        return sprintf('vacancy:%d:user:%d:cv:%d', $vacancyId, $userId, $cvRevision);
+    }
+
+    /**
+     * @return array{vacancy_id: int, user_id: int, cv_revision: int}|null
+     */
+    public static function parseExternalId(?string $externalId): ?array
+    {
+        if ($externalId === null || preg_match('/^vacancy:(\d+):user:(\d+):cv:(\d+)$/', $externalId, $m) !== 1) {
+            return null;
+        }
+        return ['vacancy_id' => (int)$m[1], 'user_id' => (int)$m[2], 'cv_revision' => (int)$m[3]];
     }
 
     public function triggerScoringForUserVacancies(User $user): int
@@ -220,10 +253,24 @@ class VacancyScoringService
         }
 
         try {
-            $this->executeScoring($vacancy, $cv, $user);
-            $this->completeQueueItemsForVacancy($vacancyId, $user);
+            $taskId = $this->scoringApi->createTask(
+                $description,
+                (string)$cv->getContent(),
+                $this->resolveLanguage($user),
+                self::buildExternalId($vacancyId, (int)$user->getId(), $cv->getRevision())
+            );
+            $this->markQueueItemsProcessing($vacancyId, $user, $taskId);
+            $this->logger->info(sprintf('Submitted vacancy %d to scoring-api as task %s', $vacancyId, $taskId));
+            return;
+        } catch (ScoringApiUnavailableException $e) {
+            if ($this->registerSubmitAttempt($vacancyId, $user) < self::MAX_SUBMIT_ATTEMPTS) {
+                $this->logger->warning(sprintf('scoring-api unavailable for vacancy %d, retrying: %s', $vacancyId, $e->getMessage()));
+                throw new RecoverableMessageHandlingException($e->getMessage(), 0, $e);
+            }
+            $this->logger->error(sprintf('scoring-api unavailable for vacancy %d, giving up: %s', $vacancyId, $e->getMessage()));
+            $this->failQueueItemsForVacancy($vacancyId, $user, $e->getMessage());
         } catch (\Throwable $e) {
-            $this->logger->error(sprintf('Error scoring vacancy %d: %s', $vacancyId, $e->getMessage()), [
+            $this->logger->error(sprintf('Error submitting vacancy %d to scoring-api: %s', $vacancyId, $e->getMessage()), [
                 'exception' => $e,
             ]);
             $this->failQueueItemsForVacancy($vacancyId, $user, $e->getMessage());
@@ -245,43 +292,79 @@ class VacancyScoringService
         );
     }
 
-    public function executeScoring(Vacancy $vacancy, ApprovedCV $cv, User $user): VacancyCVAnalysis
+    /**
+     * Apply a scoring-api webhook payload (already authenticated by the controller).
+     *
+     * @param array<string, mixed> $payload
+     * @return bool false when the payload does not belong to this app (unknown external_id / vacancy / user)
+     */
+    public function applyScoringWebhook(array $payload): bool
     {
-        $provider = $this->llmManager->getDefaultProvider();
-        $compatResult = $provider->evaluateCompatibility(
-            $vacancy->getDescription() ?? $vacancy->getTitle(),
-            $cv->getContent(),
-            'ru',
-            []
-        );
+        $ids = self::parseExternalId(isset($payload['external_id']) ? (string)$payload['external_id'] : null);
+        if ($ids === null) {
+            return false;
+        }
+        $vacancy = $this->entityManager->getRepository(Vacancy::class)->find($ids['vacancy_id']);
+        $user = $this->entityManager->getRepository(User::class)->find($ids['user_id']);
+        if ($vacancy === null || $user === null || $vacancy->getUser()?->getId() !== $user->getId()) {
+            return false;
+        }
 
-        $overallScore = (float)($compatResult['overallScore'] ?? 80.0);
+        $taskId = (string)($payload['task_id'] ?? '');
+        $report = $payload['report'] ?? null;
+        if (($payload['status'] ?? null) === 'completed' && is_array($report) && isset($report['decision'])) {
+            $this->storeReport($vacancy, $user, $ids['cv_revision'], $report, $taskId);
+            $this->completeQueueItemsForVacancy($ids['vacancy_id'], $user);
+        } else {
+            $error = (string)($payload['error'] ?? '');
+            if ($error === '') {
+                $errors = is_array($payload['validation_errors'] ?? null) ? $payload['validation_errors'] : [];
+                $error = $errors !== [] ? implode('; ', array_map('strval', $errors)) : 'scoring-api task failed';
+            }
+            $this->logger->error(sprintf('scoring-api task %s for vacancy %d failed: %s', $taskId, $ids['vacancy_id'], $error));
+            $this->failQueueItemsForVacancy($ids['vacancy_id'], $user, $error);
+        }
+
+        $this->publishQueueUpdated($user, $ids['vacancy_id']);
+        return true;
+    }
+
+    /**
+     * @param array<string, mixed> $report
+     */
+    private function storeReport(Vacancy $vacancy, User $user, int $cvRevision, array $report, string $taskId): VacancyCVAnalysis
+    {
+        $result = $this->reportMapper->toAnalysisResult($report, $this->resolveLanguage($user), $taskId);
+        $overallScore = $this->reportMapper->overallScore($report);
+        $modelId = (string)($report['versions']['model_version'] ?? 'scoring-api');
         $now = new \DateTimeImmutable();
 
-        $analysisRepo = $this->entityManager->getRepository(VacancyCVAnalysis::class);
-        /** @var VacancyCVAnalysis|null $analysis */
-        $analysis = $analysisRepo->findOneBy(['vacancy' => $vacancy, 'user' => $user]);
+        $currentCv = $this->entityManager->getRepository(ApprovedCV::class)->findOneBy(['user' => $user]);
+        $isOutdated = $currentCv === null || $currentCv->getRevision() !== $cvRevision;
 
+        /** @var VacancyCVAnalysis|null $analysis */
+        $analysis = $this->entityManager->getRepository(VacancyCVAnalysis::class)->findOneBy(['vacancy' => $vacancy, 'user' => $user]);
         if ($analysis !== null) {
-            $analysis->setCvRevision($cv->getRevision());
-            $analysis->setModelId($provider->getName());
+            $analysis->setCvRevision($cvRevision);
+            $analysis->setScoringPolicyVersion(self::SCORING_POLICY_VERSION);
+            $analysis->setModelId(mb_substr($modelId, 0, 128));
             $analysis->setOverallScore($overallScore);
-            $analysis->setResult($compatResult);
-            $analysis->setIsOutdated(false);
+            $analysis->setResult($result);
+            $analysis->setIsOutdated($isOutdated);
             $analysis->setUpdatedAt($now);
         } else {
             $analysis = new VacancyCVAnalysis(
                 $user,
                 $vacancy,
-                $cv->getRevision(),
-                'v1.0',
-                $provider->getName(),
+                $cvRevision,
+                self::SCORING_POLICY_VERSION,
+                mb_substr($modelId, 0, 128),
                 $overallScore,
-                $compatResult,
+                $result,
                 null,
                 $now
             );
-            $analysis->setIsOutdated(false);
+            $analysis->setIsOutdated($isOutdated);
             $analysis->setUpdatedAt($now);
             $this->entityManager->persist($analysis);
         }
@@ -305,6 +388,64 @@ class VacancyScoringService
         );
 
         return $analysis;
+    }
+
+    private function resolveLanguage(User $user): string
+    {
+        $setting = $this->entityManager->getRepository(UserSetting::class)->findOneBy(['user' => $user, 'key' => 'locale']);
+        $locale = $setting !== null ? strtolower(trim((string)$setting->getValue())) : 'ru';
+        return str_starts_with($locale, 'en') ? 'en' : 'ru';
+    }
+
+    private function publishQueueUpdated(User $user, int $vacancyId): void
+    {
+        $totalRemaining = (int)$this->entityManager->getRepository(ProcessingQueueItem::class)->count([
+            'user' => $user,
+            'status' => ['pending', 'processing'],
+        ]);
+        $this->mercure->publish(
+            'vacancies:' . $user->getId(),
+            MercurePublisherService::EVENT_QUEUE_UPDATED,
+            MercurePublisherService::MSG_QUEUE_UPDATED,
+            [
+                'total_remaining' => $totalRemaining,
+                'vacancy_id' => $vacancyId,
+            ]
+        );
+    }
+
+    private function markQueueItemsProcessing(int $vacancyId, User $user, string $scoringTaskId): void
+    {
+        $items = $this->entityManager->getRepository(ProcessingQueueItem::class)->findBy([
+            'vacancyId' => $vacancyId,
+            'user' => $user,
+            'status' => ['pending', 'processing'],
+        ]);
+        $now = new \DateTimeImmutable();
+        foreach ($items as $item) {
+            $item->setStatus('processing');
+            $item->setStage('cv_scoring');
+            $item->setError(null);
+            $item->setUpdatedAt($now);
+        }
+        $this->entityManager->flush();
+    }
+
+    private function registerSubmitAttempt(int $vacancyId, User $user): int
+    {
+        $items = $this->entityManager->getRepository(ProcessingQueueItem::class)->findBy([
+            'vacancyId' => $vacancyId,
+            'user' => $user,
+            'status' => ['pending', 'processing'],
+        ]);
+        $max = 0;
+        foreach ($items as $item) {
+            $item->setAttempts($item->getAttempts() + 1);
+            $item->setUpdatedAt(new \DateTimeImmutable());
+            $max = max($max, $item->getAttempts());
+        }
+        $this->entityManager->flush();
+        return $max;
     }
 
     private function completeQueueItemsForVacancy(int $vacancyId, User $user): void

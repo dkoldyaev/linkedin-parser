@@ -6,8 +6,7 @@ namespace App\Controller\Admin;
 
 use App\Entity\ApprovedCV;
 use App\Entity\Vacancy;
-use App\Entity\VacancyCVAnalysis;
-use App\Service\Llm\LlmManager;
+use App\Service\VacancyScoringService;
 use App\Service\Mercure\MercurePublisherService;
 use Doctrine\ORM\EntityManagerInterface;
 use EasyCorp\Bundle\EasyAdminBundle\Attribute\AdminRoute;
@@ -37,18 +36,18 @@ use Symfony\Component\Serializer\SerializerInterface;
 class VacancyCrudController extends AbstractCrudController
 {
     private AdminUrlGenerator $adminUrlGenerator;
-    private LlmManager $llmManager;
+    private VacancyScoringService $scoringService;
     private MercurePublisherService $mercure;
     private SerializerInterface $serializer;
 
     public function __construct(
         AdminUrlGenerator $adminUrlGenerator,
-        LlmManager $llmManager,
+        VacancyScoringService $scoringService,
         MercurePublisherService $mercure,
         SerializerInterface $serializer
     ) {
         $this->adminUrlGenerator = $adminUrlGenerator;
-        $this->llmManager = $llmManager;
+        $this->scoringService = $scoringService;
         $this->mercure = $mercure;
         $this->serializer = $serializer;
     }
@@ -140,64 +139,13 @@ class VacancyCrudController extends AbstractCrudController
         $vacancy = $context->getEntity()->getInstance();
         $user = $vacancy->getUser();
 
-        $cvContent = 'Senior Full Stack Software Engineer';
-        $cvRevision = 1;
-        if ($user !== null) {
-            $approvedCv = $em->getRepository(ApprovedCV::class)->findOneBy(['user' => $user]);
-            if ($approvedCv !== null) {
-                $cvContent = $approvedCv->getContent();
-                $cvRevision = $approvedCv->getRevision();
-            }
+        $hasCv = $user !== null && $em->getRepository(ApprovedCV::class)->findOneBy(['user' => $user]) !== null;
+        if ($user === null || !$hasCv || trim((string)$vacancy->getDescription()) === '') {
+            $this->addFlash('warning', sprintf('Скоринг вакансии "%s" невозможен: нужны владелец с утверждённым CV и описание вакансии.', $vacancy->getTitle()));
+        } else {
+            $this->scoringService->triggerScoringForVacancy($vacancy, $user);
+            $this->addFlash('success', sprintf('Скоринг вакансии "%s" поставлен в очередь scoring-api.', $vacancy->getTitle()));
         }
-
-        $provider = $this->llmManager->getDefaultProvider();
-        $textToEvaluate = $vacancy->getDescription() ?? ($vacancy->getAiSummary() ?? $vacancy->getTitle());
-        $compatResult = $provider->evaluateCompatibility(
-            $textToEvaluate,
-            $cvContent,
-            'ru',
-            []
-        );
-
-        $overallScore = (float)($compatResult['overallScore'] ?? 80.0);
-        $vacancy->setMatchScore($overallScore);
-        $vacancy->setUpdatedAt(new \DateTimeImmutable());
-
-        if ($user !== null) {
-            $analysis = new VacancyCVAnalysis(
-                $user,
-                $vacancy,
-                $cvRevision,
-                'v1.0',
-                $provider->getName(),
-                $overallScore,
-                $compatResult,
-                null,
-                new \DateTimeImmutable()
-            );
-            $em->persist($analysis);
-        }
-
-        $em->flush();
-
-        // Broadcast update via Mercure
-        $topic = $user !== null ? sprintf('vacancies:%d', $user->getId()) : MercurePublisherService::DEFAULT_TOPIC;
-        $json = $this->serializer->serialize($vacancy, 'json', ['groups' => ['vacancy:read']]);
-        $payload = json_decode($json, true) ?? [];
-        $this->mercure->publish(
-            $topic,
-            MercurePublisherService::EVENT_VACANCY_UPDATED,
-            MercurePublisherService::MSG_VACANCY_UPDATED,
-            [
-                'vacancy' => $payload,
-                'vacancy_id' => $vacancy->getId(),
-                'title' => $vacancy->getTitle(),
-                'match_score' => $overallScore,
-                'data' => $payload,
-            ]
-        );
-
-        $this->addFlash('success', sprintf('Скоринг вакансии "%s" успешно обновлен: %d%%', $vacancy->getTitle(), (int)$overallScore));
 
         return $this->redirect($this->adminUrlGenerator->setAction(Action::INDEX)->generateUrl());
     }

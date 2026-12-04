@@ -9,11 +9,11 @@ use OpenSSLAsymmetricKey;
 use RuntimeException;
 
 /**
- * Signs RS256 JWTs for the standalone parser-api (github.com/dkoldyaev/parser-api).
+ * Signs RS256 client JWTs for the standalone services: parser-api (PARSER_CLIENT_PRIVATE_JWK)
+ * and scoring-api (SCORING_CLIENT_PRIVATE_JWK, a second instance configured in services.yaml).
  *
- * PARSER_CLIENT_PRIVATE_JWK holds a private RSA JWK (raw JSON or base64 JSON, single JWK or JWKS);
- * its public part must be listed in parser-api's PARSER_CLIENT_PUBLIC_JWK.
- * An empty configuration disables signing (isEnabled() === false).
+ * The private RSA JWK may be raw JSON or base64 JSON, single JWK or JWKS; its public part must be
+ * listed in the service's client public JWK(S). An empty configuration disables signing (isEnabled() === false).
  */
 class ParserApiTokenSigner
 {
@@ -22,15 +22,18 @@ class ParserApiTokenSigner
     private ?OpenSSLAsymmetricKey $key = null;
     private string $kid = '';
 
-    public function __construct(string $privateJwk, private readonly string $audience = 'parser-api')
-    {
+    public function __construct(
+        string $privateJwk,
+        private readonly string $audience = 'parser-api',
+        private readonly string $configName = 'PARSER_CLIENT_PRIVATE_JWK',
+    ) {
         if (trim($privateJwk) === '') {
             return;
         }
-        $jwk = self::parseJwk($privateJwk);
+        $jwk = self::parseJwk($privateJwk, $this->configName);
         $key = openssl_pkey_get_private(self::jwkToPrivatePem($jwk));
         if ($key === false) {
-            throw new InvalidArgumentException('PARSER_CLIENT_PRIVATE_JWK: cannot load RSA private key.');
+            throw new InvalidArgumentException($this->configName . ': cannot load RSA private key.');
         }
         $this->key = $key;
         $this->kid = (string) $jwk['kid'];
@@ -44,7 +47,7 @@ class ParserApiTokenSigner
     public function sign(): string
     {
         if ($this->key === null) {
-            throw new RuntimeException('PARSER_CLIENT_PRIVATE_JWK is not configured.');
+            throw new RuntimeException($this->configName . ' is not configured.');
         }
         $now = time();
         $header = ['alg' => 'RS256', 'typ' => 'JWT', 'kid' => $this->kid];
@@ -58,7 +61,7 @@ class ParserApiTokenSigner
         $input = self::b64u((string) json_encode($header)) . '.' . self::b64u((string) json_encode($claims));
         $signature = '';
         if (!openssl_sign($input, $signature, $this->key, OPENSSL_ALGO_SHA256)) {
-            throw new RuntimeException('Failed to sign parser-api JWT.');
+            throw new RuntimeException(sprintf('Failed to sign %s JWT.', $this->audience));
         }
 
         return $input . '.' . self::b64u($signature);
@@ -67,23 +70,23 @@ class ParserApiTokenSigner
     /**
      * @return array<string, mixed>
      */
-    private static function parseJwk(string $raw): array
+    private static function parseJwk(string $raw, string $configName): array
     {
         $raw = trim($raw);
         $json = str_starts_with($raw, '{') ? $raw : base64_decode($raw, true);
         $data = is_string($json) ? json_decode($json, true) : null;
         if (!is_array($data)) {
-            throw new InvalidArgumentException('PARSER_CLIENT_PRIVATE_JWK is neither JSON nor base64 JSON.');
+            throw new InvalidArgumentException($configName . ' is neither JSON nor base64 JSON.');
         }
         if (isset($data['keys'][0]) && is_array($data['keys'][0])) {
             $data = $data['keys'][0];
         }
         if (($data['kty'] ?? '') !== 'RSA') {
-            throw new InvalidArgumentException('PARSER_CLIENT_PRIVATE_JWK must be an RSA JWK.');
+            throw new InvalidArgumentException($configName . ' must be an RSA JWK.');
         }
         foreach (['kid', 'n', 'e', 'd', 'p', 'q', 'dp', 'dq', 'qi'] as $field) {
             if (!isset($data[$field]) || !is_string($data[$field]) || $data[$field] === '') {
-                throw new InvalidArgumentException(sprintf('PARSER_CLIENT_PRIVATE_JWK is missing "%s".', $field));
+                throw new InvalidArgumentException(sprintf('%s is missing "%s".', $configName, $field));
             }
         }
 
