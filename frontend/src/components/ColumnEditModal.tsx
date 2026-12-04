@@ -1,23 +1,21 @@
 import {
-  AlertBanner,
   Button,
   Checkbox,
   ColorPicker,
+  Form,
+  FormField,
   Icon,
   Input,
   Modal,
   ModalBody,
   ModalFooter,
   ModalHeader,
-  Text,
 } from '@blueprint/ui-kit';
-import { Edit3, Layers, Palette } from 'lucide-react';
 import React, { useState } from 'react';
 import { resolveHexFromPalette, resolvePaletteFromHex } from './columnPalette';
 import { BASE_STATUSES } from '../constants/columns';
 import type { BoardColumn } from '../types/models';
-import { SectionStack } from './SectionStack';
-import { TitledSection } from './TitledSection';
+import { Edit3 } from 'lucide-react';
 import { useTranslation } from '../i18n/I18nContext';
 
 export interface ColumnUpdatePayload {
@@ -125,46 +123,50 @@ export default function ColumnEditModal({
 
   const isBase = isBaseColumn(column);
   const isSubmitDisabled = form.loading || !form.name.trim();
-  const checkboxLabel = (
-    <Text variant="caption" tone="muted">
-      {t('kanban.enable_stages_hint')}
-    </Text>
-  );
 
   return (
     <Modal isOpen={isOpen} onClose={onClose} size="sm">
       <ModalHeader title={t('kanban.edit_column')} icon={EDIT_ICON} onClose={onClose} />
 
       <ModalBody>
-        <form id="edit-column-form" onSubmit={form.handleSubmit}>
-          <SectionStack>
-            {form.error && <AlertBanner tone="danger" title={form.error} />}
-            <TitledSection title={t('kanban.column_name_placeholder')}>
-              <Input value={form.name} onChange={(e) => form.setName(e.target.value)} required />
-              {isBase && (
-                <Text variant="caption" tone="muted" style={{ marginTop: 'var(--ui-space-1)' }}>
-                  {t('settingsModal.col_is_base_badge')} — {t('settingsModal.base_column_hint')}
-                </Text>
-              )}
-            </TitledSection>
-
-            <TitledSection title={t('kanban.column_color')} icon={Palette}>
-              <ColorPicker
-                value={resolvePaletteFromHex(form.color)}
-                onChange={(palette) => form.setColor(resolveHexFromPalette(palette))}
+        <Form id="edit-column-form" onSubmit={form.handleSubmit} errorMessage={form.error}>
+          <FormField
+            label={t('kanban.column_name_placeholder')}
+            required
+            hint={
+              isBase
+                ? `${t('settingsModal.col_is_base_badge')} — ${t('settingsModal.base_column_hint')}`
+                : undefined
+            }
+          >
+            {(a11yProps) => (
+              <Input
+                {...a11yProps}
+                value={form.name}
+                onChange={(e) => form.setName(e.target.value)}
+                required
               />
-            </TitledSection>
+            )}
+          </FormField>
 
-            <TitledSection title={t('kanban.enable_stages')} icon={Layers}>
+          <FormField label={t('kanban.column_color')}>
+            <ColorPicker
+              value={resolvePaletteFromHex(form.color)}
+              onChange={(palette) => form.setColor(resolveHexFromPalette(palette))}
+            />
+          </FormField>
+
+          <FormField hint={t('kanban.enable_stages_hint')}>
+            {(a11yProps) => (
               <Checkbox
-                id="edit-modal-has-lanes"
+                {...a11yProps}
                 checked={form.hasLanes}
                 onChange={(e) => form.setHasLanes(e.target.checked)}
-                label={checkboxLabel}
+                label={t('kanban.enable_stages')}
               />
-            </TitledSection>
-          </SectionStack>
-        </form>
+            )}
+          </FormField>
+        </Form>
       </ModalBody>
 
       <ModalFooter justify="end">

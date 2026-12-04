@@ -1,22 +1,22 @@
 import { buildFilterSelects, hasAnyActiveFilter } from './homeFilterHelpers';
+import { Button, Icon } from '@blueprint/ui-kit';
 import { EVENTS, trackEvent } from '../utils/analytics';
-import { FilterBar } from '@blueprint/ui-kit';
-import HomeMoveClosedButton from './HomeMoveClosedButton';
+import HomeFilterSelects from './HomeFilterSelects';
+import HomeFilterSeparator from './HomeFilterSeparator';
+import HomeFilterTags from './HomeFilterTags';
 import React from 'react';
-import { resolveRejectedStatusId } from '../components/kanbanCardHelpers';
+import { RotateCcw } from 'lucide-react';
+import styles from './HomeFilterSection.module.css';
 import type { useHomeVacanciesData } from './useHomeVacanciesData';
 import { useTranslation } from '../i18n/I18nContext';
-import type { useVacancyBoardActions } from './useVacancyBoardActions';
 
 export interface HomeFilterSectionProps {
   data: ReturnType<typeof useHomeVacanciesData>;
-  actions: ReturnType<typeof useVacancyBoardActions>;
 }
 
-export default function HomeFilterSection({
-  data,
-  actions,
-}: HomeFilterSectionProps): React.ReactElement {
+const RESET_ICON = <Icon icon={RotateCcw} size="xs" />;
+
+export default function HomeFilterSection({ data }: HomeFilterSectionProps): React.ReactElement {
   const { t } = useTranslation();
   const filterSelects = buildFilterSelects(
     data.filters,
@@ -36,34 +36,37 @@ export default function HomeFilterSection({
     t,
   );
 
-  const rejectedStatusId = resolveRejectedStatusId(data.columns);
-  const nonRejectedCount = data.vacancies.filter(
-    (v) =>
-      Boolean(v.is_closed) && v.status !== rejectedStatusId && !data.hiddenVacancyIds.has(v.id),
-  ).length;
+  const toggleTag = (tag: string) => {
+    const next = data.selectedTag === tag ? '' : tag;
+    trackEvent(EVENTS.FILTER_TAG, { tag: next ? next : 'all' });
+    data.handleTagChange(next);
+  };
+
+  const hasTags = data.allTags.length > 0;
 
   return (
-    <FilterBar
-      selects={filterSelects}
-      tags={data.allTags.map((tag) => ({ label: tag }))}
-      selectedTags={data.selectedTag ? [data.selectedTag] : []}
-      onToggleTag={(tag: string) => {
-        const next = data.selectedTag === tag ? '' : tag;
-        trackEvent(EVENTS.FILTER_TAG, { tag: next ? next : 'all' });
-        data.handleTagChange(next);
-      }}
-      tagPrefix="#"
-      hasActiveFilters={hasAnyActiveFilter(data.filters)}
-      onReset={data.resetAllFilters}
-      resetLabel={t('nav.reset_filters')}
-      actionsSlot={
-        <HomeMoveClosedButton
-          selectedClosed={data.selectedClosed}
-          nonRejectedClosedCount={nonRejectedCount}
-          isMovingAllRejected={actions.isMovingAllRejected}
-          onMoveAllClosedToRejected={actions.handleMoveAllClosedToRejected}
-        />
-      }
-    />
+    <div role="toolbar" aria-label={t('nav.filters_label')} className={styles.filterBar}>
+      <div className={styles.controls}>
+        <HomeFilterSelects selects={filterSelects} />
+        {filterSelects.length > 0 && hasTags && <HomeFilterSeparator />}
+        {hasTags && (
+          <HomeFilterTags tags={data.allTags} selectedTag={data.selectedTag} onToggle={toggleTag} />
+        )}
+      </div>
+
+      <div className={styles.rightActions}>
+        {hasAnyActiveFilter(data.filters) && (
+          <Button
+            variant="ghost"
+            size="sm"
+            tone="danger"
+            onClick={data.resetAllFilters}
+            startIcon={RESET_ICON}
+          >
+            {t('nav.reset_filters')}
+          </Button>
+        )}
+      </div>
+    </div>
   );
 }

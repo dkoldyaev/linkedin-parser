@@ -51,11 +51,7 @@ export default function SettingsModal({
   return (
     <>
       <Modal isOpen={isOpen} onClose={onClose} size={activeTab === 'columns' ? 'lg' : 'md'}>
-        <ModalHeader title={t('settingsModal.title')} icon={SETTINGS_ICON} onClose={onClose} />
-
-        <div style={{ padding: '0 var(--ui-space-6)' }}>
-          <Tabs value={activeTab} onValueChange={setActiveTab} items={tabItems} />
-        </div>
+        <ModalHeader title={t('settingsModal.title')} icon={SETTINGS_ICON} onClose={onClose} tabs={<Tabs value={activeTab} onValueChange={setActiveTab} items={tabItems} />} />
 
         <ModalBody>
           {activeTab === 'general' ? (

@@ -36,12 +36,12 @@ export default function HomePrimaryActions({
       </Button>
 
       {hasQueue && (
-        <Button variant="secondary" size="sm" onClick={onOpenQueue} startIcon={LIST_ICON}>
+        <Button variant="secondary" size="md" onClick={onOpenQueue} startIcon={LIST_ICON}>
           {t('nav.queue')} [{queueRemaining}]
         </Button>
       )}
 
-      <Button variant="primary" size="sm" onClick={onAddVacanciesClick} startIcon={PLUS_ICON}>
+      <Button variant="primary" size="md" onClick={onAddVacanciesClick} startIcon={PLUS_ICON}>
         {t('nav.add_vacancies')}
       </Button>
     </>

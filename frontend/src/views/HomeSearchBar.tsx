@@ -1,6 +1,8 @@
 import { EVENTS, trackEvent } from '../utils/analytics';
+import { APP_HEADER_COMPACT_QUERY } from '../components/AppHeader/appHeaderMedia';
 import React from 'react';
 import { SearchBar } from '@blueprint/ui-kit';
+import { useMatchMedia } from '../utils/useMatchMedia';
 import { useTranslation } from '../i18n/I18nContext';
 
 export interface HomeSearchBarProps {
@@ -15,6 +17,7 @@ export default function HomeSearchBar({
   onSearchSubmit,
 }: HomeSearchBarProps): React.ReactElement {
   const { t } = useTranslation();
+  const isCompact = useMatchMedia(APP_HEADER_COMPACT_QUERY);
 
   return (
     <SearchBar
@@ -29,7 +32,7 @@ export default function HomeSearchBar({
         onSearchSubmit?.('');
       }}
       placeholder={t('nav.search_placeholder')}
-      expandOnFocus
+      expandOnFocus={isCompact}
       onKeyDown={(e: React.KeyboardEvent<HTMLInputElement>) => {
         if (e.key === 'Escape') {
           e.currentTarget.blur();

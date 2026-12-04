@@ -175,6 +175,15 @@ const SHELL_CONTENT_STYLE: React.CSSProperties = {
   flexDirection: 'column',
 };
 
+// Landing scrolls inside .app-shell-content (see useLandingScrollController),
+// so the inline overflow/display must not override LandingPage.css.
+const SHELL_LANDING_CONTENT_STYLE: React.CSSProperties = {
+  ...SHELL_CONTENT_STYLE,
+  display: 'block',
+  overflowX: 'hidden',
+  overflowY: 'auto',
+};
+
 const SPINNER_STYLE: React.CSSProperties = {
   color: '#2563eb',
   animation: 'spin 1s linear infinite',
@@ -208,7 +217,8 @@ function resolveShellRouteFlags(pathname: string, user: User | null, authLoading
   const showPageHeader = !authLoading && !requiresLoginModal && !boardRoute;
   const shouldSnapScroll = Boolean(user || boardRoute || landingRoute);
   const contentClassName = landingRoute ? 'app-shell-content is-landing' : 'app-shell-content';
-  return { requiresLoginModal, showPageHeader, shouldSnapScroll, contentClassName };
+  const contentStyle = landingRoute ? SHELL_LANDING_CONTENT_STYLE : SHELL_CONTENT_STYLE;
+  return { requiresLoginModal, showPageHeader, shouldSnapScroll, contentClassName, contentStyle };
 }
 
 export function AppShell({ children, initialUser }: AppShellProps): React.ReactElement {
@@ -238,7 +248,7 @@ export function AppShell({ children, initialUser }: AppShellProps): React.ReactE
     [user, authLoading, checkAuth, handleLogout, setUser],
   );
 
-  const { requiresLoginModal, showPageHeader, shouldSnapScroll, contentClassName } =
+  const { requiresLoginModal, showPageHeader, shouldSnapScroll, contentClassName, contentStyle } =
     resolveShellRouteFlags(pathname, user, authLoading);
 
   const handleLoginSuccess = (userData: User) => {
@@ -268,7 +278,7 @@ export function AppShell({ children, initialUser }: AppShellProps): React.ReactE
             )}
             <div
               className={contentClassName}
-              style={SHELL_CONTENT_STYLE}
+              style={contentStyle}
               onScroll={shouldSnapScroll ? snapScroll : undefined}
             >
               {bodyContent}

@@ -2,13 +2,13 @@ import { ArrowRight, Puzzle, Sparkles } from 'lucide-react';
 import {
   Button,
   Checkbox,
+  Flex,
   Icon,
   Modal,
   ModalBody,
   ModalFooter,
   ModalHeader,
   Paragraph,
-  Text,
 } from '@blueprint/ui-kit';
 import {
   dismissExtensionPrompt,
@@ -123,24 +123,18 @@ export default function ExtensionPromptModal(
       />
 
       <ModalBody>
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--ui-space-4)' }}>
+        <Flex direction="column" gap="grid">
           <Paragraph tone="secondary">{copy.intro}</Paragraph>
           <ExtensionUpdatesSection isUpdate={isUpdate} updates={updates} />
           <ExtensionInstructionsSection isUpdate={isUpdate} latestVersion={props.latestVersion} />
 
-          <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--ui-space-2)' }}>
-            <Checkbox
-              id="dontShowExtensionModal"
-              checked={dontShowAgain}
-              onChange={(e) => setDontShowAgain(e.target.checked)}
-            />
-            <label htmlFor="dontShowExtensionModal" style={{ cursor: 'pointer' }}>
-              <Text variant="caption" tone="muted">
-                {copy.dontShowLabel}
-              </Text>
-            </label>
-          </div>
-        </div>
+          <Checkbox
+            id="dontShowExtensionModal"
+            checked={dontShowAgain}
+            onChange={(e) => setDontShowAgain(e.target.checked)}
+            label={copy.dontShowLabel}
+          />
+        </Flex>
       </ModalBody>
 
       <ModalFooter justify="between">

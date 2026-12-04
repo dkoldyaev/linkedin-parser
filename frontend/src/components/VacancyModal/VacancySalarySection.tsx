@@ -1,4 +1,4 @@
-import { Input, Label, Select, type SelectOption } from '@blueprint/ui-kit';
+import { FormField, Input, Select, type SelectOption } from '@blueprint/ui-kit';
 import React, { useEffect, useState } from 'react';
 import { Banknote } from 'lucide-react';
 import { SaveButton } from './SaveButton';
@@ -32,8 +32,9 @@ const CURRENCY_OPTIONS: readonly SelectOption[] = [
 
 const GRID_STYLE: React.CSSProperties = {
   display: 'grid',
-  gridTemplateColumns: 'repeat(auto-fit, minmax(140px, 1fr))',
-  gap: 12,
+  gridTemplateColumns: 'repeat(auto-fit, minmax(160px, 1fr))',
+  columnGap: 'var(--ui-grid-cell)',
+  rowGap: 0,
 };
 
 function formatDraftBound(val: number | null | undefined): string {
@@ -87,30 +88,48 @@ export function VacancySalarySection({
       accessory={onSaveSalary && <SaveButton status={saveStatus} onClick={handleSave} />}
     >
       <div style={GRID_STYLE}>
-        <div>
-          <Label>{t('vacancyModal.min')}</Label>
-          <Input type="number" value={minDraft} onChange={(e) => setMinDraft(e.target.value)} />
-        </div>
-        <div>
-          <Label>{t('vacancyModal.max')}</Label>
-          <Input type="number" value={maxDraft} onChange={(e) => setMaxDraft(e.target.value)} />
-        </div>
-        <div>
-          <Label>{t('vacancyModal.currency')}</Label>
-          <Select
-            value={currencyDraft}
-            onValueChange={setCurrencyDraft}
-            options={CURRENCY_OPTIONS}
-          />
-        </div>
-        <div>
-          <Label>{t('vacancyModal.period')}</Label>
-          <Select
-            value={periodDraft}
-            onValueChange={setPeriodDraft}
-            options={buildPeriodOptions(t)}
-          />
-        </div>
+        <FormField label={t('vacancyModal.min')}>
+          {(a11yProps) => (
+            <Input
+              {...a11yProps}
+              type="number"
+              mono
+              value={minDraft}
+              onChange={(e) => setMinDraft(e.target.value)}
+            />
+          )}
+        </FormField>
+        <FormField label={t('vacancyModal.max')}>
+          {(a11yProps) => (
+            <Input
+              {...a11yProps}
+              type="number"
+              mono
+              value={maxDraft}
+              onChange={(e) => setMaxDraft(e.target.value)}
+            />
+          )}
+        </FormField>
+        <FormField label={t('vacancyModal.currency')}>
+          {(a11yProps) => (
+            <Select
+              {...a11yProps}
+              value={currencyDraft}
+              onValueChange={setCurrencyDraft}
+              options={CURRENCY_OPTIONS}
+            />
+          )}
+        </FormField>
+        <FormField label={t('vacancyModal.period')}>
+          {(a11yProps) => (
+            <Select
+              {...a11yProps}
+              value={periodDraft}
+              onValueChange={setPeriodDraft}
+              options={buildPeriodOptions(t)}
+            />
+          )}
+        </FormField>
       </div>
     </TitledSection>
   );

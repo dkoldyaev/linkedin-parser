@@ -1,11 +1,14 @@
 import { type HomePageControllerProps, useHomePageController } from './useHomePageController';
 import type { BoardColumn } from '../types/models';
-import { DashboardLayout } from '@blueprint/ui-kit';
+import BoardLayout from '../components/BoardLayout/BoardLayout';
+import { countClosedToReject } from './homeClosedVacancies';
+import HomeActionsBar from './HomeActionsBar';
 import HomeFilterSection from './HomeFilterSection';
 import HomeGuestBanner from './HomeGuestBanner';
 import HomeHeaderSection from './HomeHeaderSection';
 import HomeModalsContainer from './HomeModalsContainer';
 import HomeToastNotification from './HomeToastNotification';
+import { isGuestBannerVisible } from './homeGuestBannerVisibility';
 import KanbanBoard from '../components/KanbanBoard';
 import NotFoundPage from './NotFoundPage';
 import React from 'react';
@@ -26,8 +29,34 @@ export default function HomePage(props: HomePageProps): React.ReactElement {
     void data.fetchVacancies();
   };
 
+  const closedToReject = countClosedToReject(
+    data.selectedClosed,
+    data.vacancies,
+    data.columns,
+    data.hiddenVacancyIds,
+  );
+  const hasActions = actions.selectedIds.length > 0 || closedToReject > 0;
+  const showGuestBanner = isGuestBannerVisible(
+    user,
+    data.vacancies.length,
+    modals.guestBannerDismissed,
+  );
+  const subbar =
+    hasActions || showGuestBanner ? (
+      <>
+        {hasActions && <HomeActionsBar actions={actions} closedToReject={closedToReject} />}
+        <HomeGuestBanner
+          user={user}
+          vacancyCount={data.vacancies.length}
+          guestBannerDismissed={modals.guestBannerDismissed}
+          onDismiss={modals.dismissGuestBanner}
+          onOpenAuth={() => modals.setIsGuestAuthModalOpen(true)}
+        />
+      </>
+    ) : undefined;
+
   return (
-    <DashboardLayout
+    <BoardLayout
       header={
         <HomeHeaderSection
           user={user}
@@ -45,16 +74,8 @@ export default function HomePage(props: HomePageProps): React.ReactElement {
           onUserUpdated={onUserUpdated}
         />
       }
-      filterBar={<HomeFilterSection data={data} actions={actions} />}
-      toolbar={
-        <HomeGuestBanner
-          user={user}
-          vacancyCount={data.vacancies.length}
-          guestBannerDismissed={modals.guestBannerDismissed}
-          onDismiss={modals.dismissGuestBanner}
-          onOpenAuth={() => modals.setIsGuestAuthModalOpen(true)}
-        />
-      }
+      filterBar={<HomeFilterSection data={data} />}
+      subbar={subbar}
     >
       <KanbanBoard
         vacancies={data.vacancies}
@@ -77,6 +98,6 @@ export default function HomePage(props: HomePageProps): React.ReactElement {
       />
 
       <HomeToastNotification toast={modals.toast} onDismiss={() => modals.setToast(null)} />
-    </DashboardLayout>
+    </BoardLayout>
   );
 }

@@ -1,6 +1,7 @@
-import { ArrowRight, Trash2 } from 'lucide-react';
 import {
   Button,
+  Flex,
+  FormField,
   Icon,
   Modal,
   ModalBody,
@@ -8,11 +9,11 @@ import {
   ModalHeader,
   Paragraph,
   Select,
-  Text,
 } from '@blueprint/ui-kit';
 import React, { useState } from 'react';
 import type { BoardColumn } from '../types/models';
 import { STATUS_NOT_CONTACTED } from '../constants/columns';
+import { Trash2 } from 'lucide-react';
 import { useTranslation } from '../i18n/I18nContext';
 
 export interface ColumnDeleteModalProps {
@@ -38,7 +39,6 @@ function buildValidTargets(
     }));
 }
 
-const ARROW_ICON = <Icon icon={ArrowRight} size="xs" tone="accent" />;
 const TRASH_ICON = <Icon icon={Trash2} size="md" tone="danger" />;
 
 export default function ColumnDeleteModal({
@@ -77,20 +77,21 @@ export default function ColumnDeleteModal({
 
       <ModalBody>
         {vacanciesCount > 0 ? (
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--ui-space-3)' }}>
+          <Flex direction="column" gap="grid">
             <Paragraph tone="secondary">
               {t('kanban.delete_column_has_vacancies', { count: vacanciesCount })}
             </Paragraph>
-            <Text variant="caption" weight="medium" startIcon={ARROW_ICON}>
-              {t('kanban.migrate_to_label')}
-            </Text>
-            <Select
-              value={targetColumn}
-              onValueChange={setTargetColumn}
-              options={validTargets}
-              ariaLabel={t('kanban.migrate_to_label')}
-            />
-          </div>
+            <FormField label={t('kanban.migrate_to_label')} required>
+              {(a11yProps) => (
+                <Select
+                  {...a11yProps}
+                  value={targetColumn}
+                  onValueChange={setTargetColumn}
+                  options={validTargets}
+                />
+              )}
+            </FormField>
+          </Flex>
         ) : (
           <Paragraph tone="secondary">{t('kanban.delete_column_confirm_empty')}</Paragraph>
         )}

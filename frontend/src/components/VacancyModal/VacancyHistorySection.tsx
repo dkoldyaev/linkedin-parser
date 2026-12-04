@@ -2,6 +2,7 @@ import {
   Badge,
   type BadgeTone,
   Button,
+  Flex,
   Icon,
   Skeleton,
   Stepper,
@@ -51,15 +52,16 @@ interface CommentRenderArgs {
 
 function renderEditingControls(args: CommentRenderArgs): React.ReactElement {
   return (
-    <div>
+    <Flex direction="column" gap="sm" fullWidth>
       <Textarea
         rows={2}
+        aria-label={args.t('vacancyModal.history_comment_placeholder')}
         placeholder={args.t('vacancyModal.history_comment_placeholder')}
         value={args.commentDraft}
         onChange={(e) => args.onDraftChange(e.target.value)}
         autoFocus
       />
-      <div style={{ display: 'flex', gap: 8, marginTop: 8 }}>
+      <Flex gap="sm">
         <Button
           variant="primary"
           size="sm"
@@ -71,29 +73,21 @@ function renderEditingControls(args: CommentRenderArgs): React.ReactElement {
         <Button variant="secondary" size="sm" onClick={args.onCancelEdit}>
           {args.t('vacancyModal.history_cancel')}
         </Button>
-      </div>
-    </div>
+      </Flex>
+    </Flex>
   );
 }
 
 function renderExistingComment(args: CommentRenderArgs): React.ReactElement {
   return (
-    <div
-      style={{
-        display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'space-between',
-        gap: 8,
-        marginTop: 4,
-      }}
-    >
-      <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+    <Flex align="center" justify="between" gap="sm" fullWidth>
+      <Flex align="center" gap="xs" minWidthZero>
         <Icon icon={MessageSquare} size="xs" tone="secondary" />
         <Text variant="caption" tone="primary">
           {args.item.comment}
         </Text>
-      </div>
-      <div style={{ display: 'flex', gap: 4 }}>
+      </Flex>
+      <Flex gap="2xs">
         <Button
           variant="ghost"
           size="icon-xs"
@@ -111,8 +105,8 @@ function renderExistingComment(args: CommentRenderArgs): React.ReactElement {
             <Icon icon={Trash2} size="xs" />
           </Button>
         )}
-      </div>
-    </div>
+      </Flex>
+    </Flex>
   );
 }
 

@@ -19,7 +19,7 @@ export default function HomeGuestPromotionButton({
   if (!isAnonymous) return null;
 
   return (
-    <Button variant="secondary" size="sm" onClick={onOpenGuestAuth} startIcon={LOGIN_ICON}>
+    <Button variant="secondary" size="md" onClick={onOpenGuestAuth} startIcon={LOGIN_ICON}>
       {t('auth.save_progress_btn')}
     </Button>
   );

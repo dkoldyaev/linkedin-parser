@@ -1,0 +1,27 @@
+.selection {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--ui-space-2) var(--ui-space-3);
+}
+
+.group {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--ui-space-2);
+}
+
+.tagInput {
+  width: calc(4 * var(--ui-grid-cell));
+}
+
+.divider {
+  width: 1px;
+  height: var(--ui-space-4);
+  margin: 0 var(--ui-space-1);
+  background-color: var(--ui-pixel-line);
+}

@@ -4,7 +4,6 @@ import { useTranslation } from '../i18n/I18nContext';
 import { XCircle } from 'lucide-react';
 
 export interface HomeMoveClosedButtonProps {
-  selectedClosed: string;
   nonRejectedClosedCount: number;
   isMovingAllRejected: boolean;
   onMoveAllClosedToRejected: () => void;
@@ -12,17 +11,13 @@ export interface HomeMoveClosedButtonProps {
 
 const X_CIRCLE_ICON = <Icon icon={XCircle} size="xs" />;
 
+/** Moves every closed vacancy that is not rejected yet into the “Rejected” column. */
 export default function HomeMoveClosedButton({
-  selectedClosed,
   nonRejectedClosedCount,
   isMovingAllRejected,
   onMoveAllClosedToRejected,
-}: HomeMoveClosedButtonProps): React.ReactElement | null {
+}: HomeMoveClosedButtonProps): React.ReactElement {
   const { t } = useTranslation();
-
-  if (selectedClosed !== 'true' || nonRejectedClosedCount <= 0) {
-    return null;
-  }
 
   return (
     <Button

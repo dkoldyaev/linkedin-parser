@@ -1,5 +1,5 @@
-import { AlertBanner, Button, Icon, Select, Text } from '@blueprint/ui-kit';
-import { Check, Globe } from 'lucide-react';
+import { Button, ButtonGroup, Form, FormField, Icon, Select } from '@blueprint/ui-kit';
+import { Check } from 'lucide-react';
 import React from 'react';
 import { useTranslation } from '../i18n/I18nContext';
 
@@ -34,7 +34,6 @@ function buildCurrencyOptions(t: (key: string) => string) {
 }
 
 const CHECK_ICON = <Icon icon={Check} size="xs" />;
-const GLOBE_ICON = <Icon icon={Globe} size="xs" />;
 
 export default function SettingsGeneralTab({
   selectedLocale,
@@ -51,61 +50,60 @@ export default function SettingsGeneralTab({
   const isEn = selectedLocale === 'en';
 
   return (
-    <form
+    <Form
       id="settings-general-form"
       onSubmit={onSubmit}
-      style={{ display: 'flex', flexDirection: 'column', gap: 'var(--ui-space-4)' }}
+      successMessage={savedSuccess ? t('settingsModal.saved_notification') : undefined}
     >
-      {savedSuccess && <AlertBanner tone="success" title={t('settingsModal.saved_notification')} />}
-
-      <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--ui-space-2)' }}>
-        <Text variant="caption" weight="medium" startIcon={GLOBE_ICON}>
-          {t('settingsModal.language_section_title')}
-        </Text>
-        <div style={{ display: 'flex', gap: 'var(--ui-space-2)' }}>
+      <FormField label={t('settingsModal.language_section_title')}>
+        <ButtonGroup>
           <Button
             type="button"
             variant={isRu ? 'primary' : 'secondary'}
             onClick={() => onSelectLocale('ru')}
             endIcon={isRu ? CHECK_ICON : undefined}
+            startIcon='🇷🇺'
+            aria-pressed={isRu}
           >
-            🇷🇺 {t('settingsModal.language_ru')}
+            {t('settingsModal.language_ru')}
           </Button>
           <Button
             type="button"
             variant={isEn ? 'primary' : 'secondary'}
             onClick={() => onSelectLocale('en')}
             endIcon={isEn ? CHECK_ICON : undefined}
+            startIcon='🇬🇧'
+            aria-pressed={isEn}
           >
-            🇬🇧 {t('settingsModal.language_en')}
+            {t('settingsModal.language_en')}
           </Button>
-        </div>
-      </div>
+        </ButtonGroup>
+      </FormField>
 
-      <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--ui-space-1-5)' }}>
-        <Text variant="caption" weight="medium">
-          {t('settingsModal.salary_format_title')}
-        </Text>
-        <Select
-          value={selectedSalaryFormat}
-          onValueChange={onSelectSalaryFormat}
-          options={buildSalaryFormatOptions(t)}
-        />
-      </div>
+      <FormField label={t('settingsModal.salary_format_title')}>
+        {(a11yProps) => (
+          <Select
+            {...a11yProps}
+            value={selectedSalaryFormat}
+            onValueChange={onSelectSalaryFormat}
+            options={buildSalaryFormatOptions(t)}
+          />
+        )}
+      </FormField>
 
-      <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--ui-space-1-5)' }}>
-        <Text variant="caption" weight="medium">
-          {t('settingsModal.salary_currency_title')}
-        </Text>
-        <Select
-          value={selectedCurrency}
-          onValueChange={onSelectCurrency}
-          options={buildCurrencyOptions(t)}
-        />
-        <Text variant="caption" tone="muted">
-          {t('settingsModal.salary_currency_hint')}
-        </Text>
-      </div>
-    </form>
+      <FormField
+        label={t('settingsModal.salary_currency_title')}
+        hint={t('settingsModal.salary_currency_hint')}
+      >
+        {(a11yProps) => (
+          <Select
+            {...a11yProps}
+            value={selectedCurrency}
+            onValueChange={onSelectCurrency}
+            options={buildCurrencyOptions(t)}
+          />
+        )}
+      </FormField>
+    </Form>
   );
 }

@@ -44,19 +44,11 @@ export function VacancyModalHeader({
   matchScore?: Vacancy['calculated_score'];
 }) {
   const { t } = useTranslation();
-  const companyNameElement = companyName ? (
-    <Text
-      onClick={link ? () => window.open(link, '_blank') : undefined}
-      endIcon={link && <Icon icon={ExternalLink} size="xs" />}
-    >
-      {companyName}
-    </Text>
-  ) : undefined;
 
   return (
     <ModalHeader
       title={title}
-      description={companyNameElement}
+      description={source}
       actions={
         <>
           <Button
@@ -64,15 +56,13 @@ export function VacancyModalHeader({
             loading={refreshing}
             startIcon={<Icon icon={RefreshCw} />}
             onClick={onRefresh}
-          >
-            {t('vacancyModal.reparse_btn')}
-          </Button>
+          />
           <Button
             variant="secondary"
             startIcon={<Icon icon={ExternalLink} />}
             onClick={() => window.open(link, '_blank')}
           >
-            {source}
+            {companyName || source}
           </Button>
         </>
       }

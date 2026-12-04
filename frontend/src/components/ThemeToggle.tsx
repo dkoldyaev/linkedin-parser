@@ -19,7 +19,15 @@ function persistWorkspaceTheme(next: 'dark' | 'light'): void {
   }
 }
 
-export default function ThemeToggle(): React.ReactElement {
+export interface ThemeToggleProps {
+  variant?: 'secondary' | 'ghost';
+  className?: string;
+}
+
+export default function ThemeToggle({
+  variant = 'secondary',
+  className = 'theme-toggle',
+}: ThemeToggleProps = {}): React.ReactElement {
   const { t } = useTranslation();
   const [theme, setTheme] = useState<'dark' | 'light'>(readInitialTheme);
 
@@ -33,9 +41,9 @@ export default function ThemeToggle(): React.ReactElement {
   return (
     <Button
       type="button"
-      variant="secondary"
+      variant={variant}
       size="icon"
-      className="theme-toggle"
+      className={className}
       onClick={toggleTheme}
       title={label}
       aria-label={label}

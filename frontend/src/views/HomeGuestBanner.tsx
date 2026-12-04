@@ -1,4 +1,5 @@
 import { AlertBanner, Button } from '@blueprint/ui-kit';
+import { isGuestBannerVisible } from './homeGuestBannerVisibility';
 import React from 'react';
 import type { User } from '../types/models';
 import { useTranslation } from '../i18n/I18nContext';
@@ -20,7 +21,7 @@ export default function HomeGuestBanner({
 }: HomeGuestBannerProps): React.ReactElement | null {
   const { t } = useTranslation();
 
-  if (!user?.is_anonymous || vacancyCount < 2 || guestBannerDismissed) {
+  if (!isGuestBannerVisible(user, vacancyCount, guestBannerDismissed)) {
     return null;
   }
 
