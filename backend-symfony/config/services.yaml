@@ -23,6 +23,11 @@ services:
         arguments:
             $defaultProviderName: '%env(string:LLM_PROVIDER)%'
 
+    App\Service\Llm\MistralLlmProvider:
+        arguments:
+            $apiKey: '%env(string:MISTRAL_API_KEY)%'
+            $model: '%env(string:MISTRAL_MODEL)%'
+
     App\Service\Scraper\RemoteParserApiClient:
         arguments:
             $parserApiUrl: '%env(string:PARSER_API_URL)%'
