@@ -1,19 +1,20 @@
-import { Badge, Button, Icon, ModalHeader, ModalHeaderMeta, Tabs, Text } from '@blueprint/ui-kit';
+import { Badge, Button, Icon, ModalHeader, ModalHeaderMeta, Tabs, Text, useMediaQuery } from '@blueprint/ui-kit';
 import { Ban, Database, ExternalLink, FileText, RefreshCw, Shield } from 'lucide-react';
 import { Dispatch, SetStateAction } from 'react';
-import { LocationBadge } from '../LocationBadge';
+import { LocationBadge } from '../common/LocationBadge';
 import { resolveCompatScoreTone } from './vacancyModalHelpers';
-import { SalaryBadge } from '../SalaryBadge';
+import { SalaryBadge } from '../common/SalaryBadge';
 import { useTranslation } from '../../i18n/I18nContext';
 import { Vacancy } from '../../types/models';
-import { WorkplaceBadge } from '../WorkplaceBadge';
+import { WorkplaceBadge } from '../common/WorkplaceBadge';
+import { useIsMobile } from '../../utils/useIsMobile';
 
 export function VacancyModalHeader({
   title,
   companyName,
   link,
-  onRefresh,
-  refreshing,
+  // onRefresh,
+  // refreshing,
   source,
   location,
   workplaceType,
@@ -44,6 +45,7 @@ export function VacancyModalHeader({
   matchScore?: Vacancy['calculated_score'];
 }) {
   const { t } = useTranslation();
+  const isMobile = useIsMobile();
 
   return (
     <ModalHeader
@@ -51,18 +53,18 @@ export function VacancyModalHeader({
       description={source}
       actions={
         <>
-          <Button
+          {/* <Button
             variant="secondary"
             loading={refreshing}
             startIcon={<Icon icon={RefreshCw} />}
             onClick={onRefresh}
-          />
+          /> */}
           <Button
             variant="secondary"
             startIcon={<Icon icon={ExternalLink} />}
             onClick={() => window.open(link, '_blank')}
           >
-            {companyName || source}
+            {isMobile ? '' :companyName || source}
           </Button>
         </>
       }

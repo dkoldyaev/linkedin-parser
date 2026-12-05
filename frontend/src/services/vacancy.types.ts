@@ -1,5 +1,5 @@
-import type { BatchImportResult } from '../components/BatchImportResultView';
-import type { DuplicateVacancyItem } from '../components/BatchDuplicateWarningView';
+import type { BatchImportResult } from '../components/BatchImportModal/BatchImportResultView';
+import type { DuplicateVacancyItem } from '../components/BatchImportModal/BatchDuplicateWarningView';
 
 export interface VacancyFilterParams {
   search?: string;

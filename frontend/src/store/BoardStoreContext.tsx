@@ -1,5 +1,5 @@
 import type { BoardColumn, QueueTask, User, Vacancy } from '../types/models';
-import { type BoardModalRealtimeEvent, useMercureRealtime } from '../views/useMercureRealtime';
+import { type BoardModalRealtimeEvent, useMercureRealtime } from '../views/home/useMercureRealtime';
 import React, {
   createContext,
   useCallback,

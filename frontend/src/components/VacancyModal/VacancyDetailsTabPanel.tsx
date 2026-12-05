@@ -1,5 +1,5 @@
 import React from 'react';
-import { SectionStack } from '../SectionStack';
+import { SectionStack } from '../common/SectionStack';
 import type { Vacancy } from '../../types/models';
 import { VacancyAiSummarySection } from './VacancyAiSummarySection';
 import { VacancyCompanySection } from './VacancyCompanySection';

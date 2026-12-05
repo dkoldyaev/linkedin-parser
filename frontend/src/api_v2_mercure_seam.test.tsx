@@ -1,7 +1,7 @@
 import '@testing-library/jest-dom/vitest';
 import { act, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import HomePage from './views/HomePage';
+import HomePage from './views/home/HomePage';
 import { I18nProvider } from './i18n/I18nContext';
 import { MemoryRouter } from 'react-router-dom';
 import { OverlayProvider } from '@blueprint/ui-kit';

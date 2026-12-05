@@ -56,6 +56,9 @@ export const translations: Record<'ru' | 'en', Record<string, TranslationNode>> 
       download_extension: 'Скачать расширение (ZIP)',
       toggle_menu: 'Открыть или закрыть меню',
       filters_label: 'Фильтры',
+      show_filters: 'Показать фильтры',
+      hide_filters: 'Скрыть фильтры',
+      remove_filter: 'Убрать фильтр',
     },
     kanban: {
       columns: {
@@ -86,6 +89,7 @@ export const translations: Record<'ru' | 'en', Record<string, TranslationNode>> 
       column_color: 'Цвет колонки',
       enable_stages: 'Включить этапы (subcolumns)',
       enable_stages_hint: 'Позволит дропать карточки в этапы 1, 2, 3... (Jira-style)',
+      stages_label: 'Этапы',
       edit_column: 'Настроить колонку',
       delete_column: 'Удалить колонку',
       delete_column_confirm_title: 'Удаление колонки «{name}»',
@@ -494,6 +498,9 @@ export const translations: Record<'ru' | 'en', Record<string, TranslationNode>> 
       download_extension: 'Download extension (ZIP)',
       toggle_menu: 'Toggle menu',
       filters_label: 'Filters',
+      show_filters: 'Show filters',
+      hide_filters: 'Hide filters',
+      remove_filter: 'Remove filter',
     },
     kanban: {
       columns: {
@@ -524,6 +531,7 @@ export const translations: Record<'ru' | 'en', Record<string, TranslationNode>> 
       column_color: 'Column color',
       enable_stages: 'Enable stages (subcolumns)',
       enable_stages_hint: 'Allows dropping cards into stages 1, 2, 3... (Jira-style)',
+      stages_label: 'Stages',
       edit_column: 'Configure column',
       delete_column: 'Delete column',
       delete_column_confirm_title: 'Delete column "{name}"',

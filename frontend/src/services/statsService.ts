@@ -1,5 +1,5 @@
 import { ApiClient, apiClient as defaultApiClient } from './apiClient';
-import type { StatsApiData } from '../views/statsHelpers';
+import type { StatsApiData } from '../views/stats/statsHelpers';
 
 export class StatsService {
   private readonly client: ApiClient;

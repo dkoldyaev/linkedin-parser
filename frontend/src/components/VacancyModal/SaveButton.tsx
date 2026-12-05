@@ -34,7 +34,7 @@ export function SaveButton({ status, onClick, disabled }: SaveButtonProps): Reac
       loading={isSaving}
       disabled={disabled}
       tone={tone}
-      startIcon={showStatusIcon && <Icon icon={status === 'error' ? Cross : Check} size="xs" />}
+      startIcon={showStatusIcon ? <Icon icon={status === 'error' ? Cross : Check} size="xs" /> : undefined}
       onClick={onClick}
     >
       {t(labelKey)}

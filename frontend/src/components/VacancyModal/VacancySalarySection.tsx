@@ -2,7 +2,7 @@ import { FormField, Input, Select, type SelectOption } from '@blueprint/ui-kit';
 import React, { useEffect, useState } from 'react';
 import { Banknote } from 'lucide-react';
 import { SaveButton } from './SaveButton';
-import { TitledSection } from '../TitledSection';
+import { TitledSection } from '../common/TitledSection';
 import type { TranslateFn } from '../../i18n/I18nContext';
 import { useSave } from './useSave';
 import { useTranslation } from '../../i18n/I18nContext';

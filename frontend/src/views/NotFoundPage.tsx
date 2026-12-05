@@ -2,10 +2,10 @@ import { ArrowLeft, FileQuestion, LogIn } from 'lucide-react';
 import { Button, EmptyState, Icon, PageLayout } from '@blueprint/ui-kit';
 import React, { useState } from 'react';
 import { Link } from 'react-router-dom';
-import LoginModal from '../components/LoginModal';
-import PageHeader from '../components/PageHeader';
+import LoginModal from '../components/LoginModal/LoginModal';
+import PageHeader from '../components/layout/PageHeader';
 import { setAnalyticsUser } from '../utils/analytics';
-import { useAuth } from '../components/AppShell';
+import { useAuth } from '../components/layout/AppShell';
 import type { User } from '../types/models';
 import { useTranslation } from '../i18n/I18nContext';
 

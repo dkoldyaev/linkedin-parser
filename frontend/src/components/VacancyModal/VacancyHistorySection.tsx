@@ -13,7 +13,7 @@ import {
 import { Check, Edit3, History, MessageSquare, Plus, Trash2 } from 'lucide-react';
 import React, { useState } from 'react';
 import { type TranslateFn, useTranslation } from '../../i18n/I18nContext';
-import { TitledSection } from '../TitledSection';
+import { TitledSection } from '../common/TitledSection';
 
 export interface UiVacancyHistoryItem {
   readonly id: string;

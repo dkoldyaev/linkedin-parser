@@ -1,7 +1,7 @@
 import { Layers, Tag } from 'lucide-react';
 import React from 'react';
 import { TagsList } from '@blueprint/ui-kit';
-import { TitledSection } from '../TitledSection';
+import { TitledSection } from '../common/TitledSection';
 import { useTranslation } from '../../i18n/I18nContext';
 
 export interface VacancySkillsSectionProps {

@@ -1,0 +1,105 @@
+import type { BoardColumn, User, Vacancy } from '../../types/models';
+import { Columns3, Globe, Settings } from 'lucide-react';
+import { Icon, Modal, ModalBody, ModalFooter, ModalHeader, Tabs } from '@blueprint/ui-kit';
+import React, { useState } from 'react';
+import SettingsColumnModals from './SettingsColumnModals';
+import SettingsColumnsTab from './SettingsColumnsTab';
+import SettingsGeneralTab from './SettingsGeneralTab';
+import SettingsModalFooterActions from './SettingsModalFooterActions';
+import { STATUS_REJECTED } from '../../constants/columns.consts';
+import { useSettingsController } from './useSettingsController';
+import { useTranslation } from '../../i18n/I18nContext';
+
+export interface SettingsModalProps {
+  isOpen: boolean;
+  onClose: () => void;
+  vacancies?: Vacancy[];
+  onColumnsUpdated?: (columns: BoardColumn[]) => void;
+  onUserUpdated?: (user: User) => void;
+}
+
+const SETTINGS_ICON = <Icon icon={Settings} size="md" tone="accent" />;
+const GLOBE_ICON = <Icon icon={Globe} size="xs" />;
+const COLUMNS_ICON = <Icon icon={Columns3} size="xs" />;
+
+export default function SettingsModal({
+  isOpen,
+  onClose,
+  vacancies = [],
+  onColumnsUpdated,
+}: SettingsModalProps): React.ReactElement | null {
+  const { t } = useTranslation();
+  const [activeTab, setActiveTab] = useState('general');
+  const [isCreateColOpen, setIsCreateColOpen] = useState(false);
+  const [editingCol, setEditingCol] = useState<BoardColumn | null>(null);
+  const [deletingCol, setDeletingCol] = useState<BoardColumn | null>(null);
+
+  const ctrl = useSettingsController(isOpen, onColumnsUpdated);
+
+  if (!isOpen) return null;
+
+  const funnelColumns = ctrl.columnsList.filter((c) => c.id !== STATUS_REJECTED);
+  const deletingVacanciesCount = deletingCol
+    ? vacancies.filter((v) => v.status === deletingCol.id).length
+    : 0;
+
+  const tabItems = [
+    { value: 'general', label: t('settingsModal.tab_general'), icon: GLOBE_ICON },
+    { value: 'columns', label: t('settingsModal.tab_columns'), icon: COLUMNS_ICON },
+  ];
+
+  return (
+    <>
+      <Modal isOpen={isOpen} onClose={onClose} size={activeTab === 'columns' ? 'lg' : 'md'}>
+        <ModalHeader title={t('settingsModal.title')} icon={SETTINGS_ICON} onClose={onClose} tabs={<Tabs value={activeTab} onValueChange={setActiveTab} items={tabItems} />} />
+
+        <ModalBody>
+          {activeTab === 'general' ? (
+            <SettingsGeneralTab
+              selectedLocale={ctrl.selectedLocale}
+              onSelectLocale={ctrl.setSelectedLocale}
+              selectedSalaryFormat={ctrl.selectedSalaryFormat}
+              onSelectSalaryFormat={ctrl.setSelectedSalaryFormat}
+              selectedCurrency={ctrl.selectedCurrency}
+              onSelectCurrency={ctrl.setSelectedCurrency}
+              savedSuccess={ctrl.savedSuccess}
+              onSubmit={ctrl.handleSaveGeneral}
+            />
+          ) : (
+            <SettingsColumnsTab
+              funnelColumns={funnelColumns}
+              onOpenCreate={() => setIsCreateColOpen(true)}
+              onMoveColumn={ctrl.handleMoveColumn}
+              onEditColumn={setEditingCol}
+              onDeleteColumn={setDeletingCol}
+            />
+          )}
+        </ModalBody>
+
+        <ModalFooter justify="end">
+          <ModalFooter.Actions>
+            <SettingsModalFooterActions
+              activeTab={activeTab}
+              loading={ctrl.loading}
+              onClose={onClose}
+            />
+          </ModalFooter.Actions>
+        </ModalFooter>
+      </Modal>
+
+      <SettingsColumnModals
+        isCreateOpen={isCreateColOpen}
+        onCloseCreate={() => setIsCreateColOpen(false)}
+        onCreateColumn={ctrl.handleCreateColumn}
+        editingCol={editingCol}
+        onCloseEdit={() => setEditingCol(null)}
+        onSaveColumn={ctrl.handleSaveColumn}
+        deletingCol={deletingCol}
+        onCloseDelete={() => setDeletingCol(null)}
+        onDeleteColumn={ctrl.handleDeleteColumn}
+        funnelColumns={funnelColumns}
+        deletingVacanciesCount={deletingVacanciesCount}
+      />
+    </>
+  );
+}

@@ -19,8 +19,8 @@ import {
 } from './vacancyModalHelpers';
 import type { CompatibilityAnalysis, Vacancy } from '../../types/models';
 import React from 'react';
-import { SectionStack } from '../SectionStack';
-import { TitledSection } from '../TitledSection';
+import { SectionStack } from '../common/SectionStack';
+import { TitledSection } from '../common/TitledSection';
 import { useTranslation } from '../../i18n/I18nContext';
 
 export interface VacancyCompatibilityTabProps {

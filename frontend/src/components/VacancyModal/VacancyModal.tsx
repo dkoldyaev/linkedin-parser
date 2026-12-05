@@ -12,7 +12,7 @@ import { useTranslation } from '../../i18n/I18nContext';
 import { vacancyService } from '../../services/vacancyService';
 
 import type { SalaryData } from './VacancySalarySection';
-import { SectionStack } from '../SectionStack';
+import { SectionStack } from '../common/SectionStack';
 import { useVacancyCompatibility } from './useVacancyCompatibility';
 import { useVacancyHistory } from './useVacancyHistory';
 import { VacancyCompatibilityTab } from './VacancyCompatibilityTab';

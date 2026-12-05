@@ -1,0 +1,73 @@
+/* Controls are ≤24px tall: 4px top/bottom padding + 8px row gap keep each row on a 32px grid line. */
+.filterBar {
+  width: 100%;
+  min-height: var(--ui-grid-cell);
+  padding: var(--ui-space-1) 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--ui-space-2);
+  box-sizing: border-box;
+  background-color: var(--ui-bg-card-fill);
+}
+
+.controls {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--ui-space-2) var(--ui-space-1-5);
+}
+
+.separator {
+  padding: 0 var(--ui-space-0-5);
+  font-size: var(--ui-font-size-xs);
+  user-select: none;
+}
+
+.tags {
+  width: auto;
+}
+
+.rightActions {
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ui-space-1);
+  flex-shrink: 0;
+}
+
+/* Mobile, collapsed: active-filter chips + reset/toggle on the right, always a single row. */
+.collapsedBar {
+  width: 100%;
+  min-height: var(--ui-grid-cell);
+  padding: var(--ui-space-1) 0;
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: var(--ui-space-2);
+  box-sizing: border-box;
+  background-color: var(--ui-bg-card-fill);
+}
+
+.activeChips {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: var(--ui-space-1);
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.activeChips::-webkit-scrollbar {
+  display: none;
+}
+
+.activeChip {
+  flex-shrink: 0;
+  white-space: nowrap;
+}

@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { Skeleton, Textarea } from '@blueprint/ui-kit';
 import { FileText } from 'lucide-react';
 import { SaveButton } from './SaveButton';
-import { TitledSection } from '../TitledSection';
+import { TitledSection } from '../common/TitledSection';
 import { useSave } from './useSave';
 import { useTranslation } from '../../i18n/I18nContext';
 

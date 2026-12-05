@@ -47,7 +47,7 @@
         "src/**/*.test.ts",
         "src/**/*.test.tsx",
         "src/i18n/translations*.ts",
-        "src/views/landingPresets*.ts"
+        "src/views/landing/landingPresets*.ts"
       ],
       "rules": {
         "max-lines-per-function": "off",
