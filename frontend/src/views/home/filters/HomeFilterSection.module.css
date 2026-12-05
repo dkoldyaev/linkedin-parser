@@ -2,7 +2,6 @@
 .filterBar {
   width: 100%;
   min-height: var(--ui-grid-cell);
-  padding: var(--ui-space-1) 0;
   display: flex;
   flex-wrap: wrap;
   align-items: flex-start;
