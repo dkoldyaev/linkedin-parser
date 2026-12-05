@@ -1,11 +1,10 @@
 import type { BoardColumn, Vacancy } from '../../types/models';
-import { Icon, Table, Text } from '@blueprint/ui-kit';
+import type { ColumnSort, ColumnSortMap } from './columnSort';
+import KanbanAddColumnRail from './KanbanAddColumnRail';
 import KanbanFunnelColumn from './KanbanFunnelColumn';
-import { Plus } from 'lucide-react';
 import React from 'react';
-import styles from './KanbanBoard.module.css';
+import { Table } from '@blueprint/ui-kit';
 import type { useKanbanDragAndDrop } from './useKanbanDragAndDrop';
-import { useTranslation } from '../../i18n/I18nContext';
 
 export interface KanbanFunnelSectionProps {
   boardRef: React.RefObject<HTMLDivElement | null>;
@@ -23,12 +22,13 @@ export interface KanbanFunnelSectionProps {
   onCardClick: (vacancy: Vacancy) => void;
   onStatusChange: (vacancyId: number, newStatus: string, lane?: number) => void;
   onToggleSelect?: (vacancyId: number) => void;
+  onSetSelected?: (vacancyIds: number[], selected: boolean) => void;
+  sorts: ColumnSortMap;
+  onSortChange: (colId: string, sort: ColumnSort | null) => void;
   onOpenCreate: () => void;
   snapScroll: (event: React.UIEvent<HTMLElement>, axis?: 'x' | 'y') => void;
   hiddenVacancyIds?: Set<number>;
 }
-
-const PLUS_ICON = <Icon icon={Plus} size="xs" />;
 
 export default function KanbanFunnelSection({
   boardRef,
@@ -46,13 +46,13 @@ export default function KanbanFunnelSection({
   onCardClick,
   onStatusChange,
   onToggleSelect,
+  onSetSelected,
+  sorts,
+  onSortChange,
   onOpenCreate,
   snapScroll,
   hiddenVacancyIds,
 }: KanbanFunnelSectionProps): React.ReactElement {
-  const { t } = useTranslation();
-  const addColLabel = t('kanban.add_column');
-
   return (
     <Table
       ref={boardRef}
@@ -86,6 +86,9 @@ export default function KanbanFunnelSection({
           onCardClick={onCardClick}
           onStatusChange={onStatusChange}
           onToggleSelect={onToggleSelect}
+          onSetSelected={onSetSelected}
+          sort={sorts[col.id] ?? null}
+          onSortChange={onSortChange}
           onDragOver={dnd.handleDragOver}
           onDragLeave={dnd.handleDragLeave}
           onDrop={dnd.handleDrop}
@@ -95,19 +98,7 @@ export default function KanbanFunnelSection({
         />
       ))}
 
-      <div data-fixed-rail className={styles.addColumnCol}>
-        <button
-          type="button"
-          className={styles.addColumnBtn}
-          onClick={onOpenCreate}
-          aria-label={addColLabel}
-        >
-          <span className={styles.addColumnText}>
-            {PLUS_ICON}
-            <Text variant="mono">{addColLabel.toUpperCase()}</Text>
-          </span>
-        </button>
-      </div>
+      <KanbanAddColumnRail onOpenCreate={onOpenCreate} />
     </Table>
   );
 }

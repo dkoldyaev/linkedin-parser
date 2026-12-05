@@ -272,3 +272,69 @@ export function getSalaryDisplay(
     exchangeRates,
   });
 }
+
+function lookupRate(from: string, to: string, rates: Record<string, number>): number | null {
+  if (from === to) return 1;
+  const direct = rates[`${from}_${to}`];
+  if (direct !== undefined && Number(direct) > 0) return Number(direct);
+  const inverse = rates[`${to}_${from}`];
+  if (inverse !== undefined && Number(inverse) > 0) return 1 / Number(inverse);
+  return null;
+}
+
+function collectCurrencies(rates: Record<string, number>): Set<string> {
+  const codes = new Set<string>();
+  Object.keys(rates).forEach((key) => {
+    const [a, b] = key.split('_');
+    if (a) codes.add(a);
+    if (b) codes.add(b);
+  });
+  return codes;
+}
+
+/**
+ * Rate to convert `from` into `to`: direct pair, inverse pair, or via one pivot currency.
+ * Returns null when the rates table cannot bridge the two currencies.
+ */
+function lookupRateViaPivot(
+  from: string,
+  to: string,
+  rates: Record<string, number>,
+): number | null {
+  for (const pivot of collectCurrencies(rates)) {
+    const first = lookupRate(from, pivot, rates);
+    const second = first !== null ? lookupRate(pivot, to, rates) : null;
+    if (first !== null && second !== null) return first * second;
+  }
+  return null;
+}
+
+export function resolveConversionRate(
+  from: string | null | undefined,
+  to: string,
+  rates?: Record<string, number> | null,
+): number | null {
+  const normFrom = normalizeCurrencyCode(from);
+  const normTo = normalizeCurrencyCode(to);
+  if (!normFrom || !normTo) return null;
+  if (normFrom === normTo) return 1;
+  const table = rates ?? {};
+  return lookupRate(normFrom, normTo, table) ?? lookupRateViaPivot(normFrom, normTo, table);
+}
+
+/**
+ * Monthly salary (upper bound, or lower bound when only "from" is set) in USD,
+ * independent of the user's display settings. Null when there is no salary
+ * or the currency can't be converted with the known rates.
+ */
+export function getMonthlySalaryUsd(
+  vacancy: SalaryInput,
+  exchangeRates?: Record<string, number> | null,
+): number | null {
+  const info = getSalaryDisplay(vacancy, undefined, 'month', null, null);
+  if (!info.hasSalary) return null;
+  const amount = info.targetMax ?? info.targetMin;
+  if (amount === null) return null;
+  const rate = resolveConversionRate(vacancy.salary_currency || '$', 'USD', exchangeRates);
+  return rate === null ? null : amount * rate;
+}

@@ -1,14 +1,13 @@
 import React, { useRef, useState } from 'react';
 import { resolveBoardColumnsConfig, sortByManualOrder } from './kanbanBoardHelpers';
-import ColumnCreateModal from '../columns/ColumnCreateModal';
-import ColumnDeleteModal from '../columns/ColumnDeleteModal';
-import ColumnEditModal from '../columns/ColumnEditModal';
 import { DEFAULT_COLUMNS as DEFAULT_BOARD_COLUMNS } from '../../constants/columns';
 import type { KanbanBoardProps } from './kanban.types';
+import KanbanColumnModals from './KanbanColumnModals';
 import KanbanFunnelSection from './KanbanFunnelSection';
 import KanbanRejectedSection from './KanbanRejectedSection';
 import { useBoardHeight } from './useBoardHeight';
 import { useColumnCrudModals } from './useColumnCrudModals';
+import { useColumnSorts } from './columnSort';
 import { useGridScroll } from '../../utils/useGridScroll';
 import { useKanbanDragAndDrop } from './useKanbanDragAndDrop';
 
@@ -38,14 +37,16 @@ export default function KanbanBoard(props: KanbanBoardProps): React.ReactElement
 
   const boardHeight = useBoardHeight(wrapperRef, rejectedRef);
   const colCfg = resolveBoardColumnsConfig(columns);
-  const dnd = useKanbanDragAndDrop(props, colCfg.rejectedStatusId, colCfg.laneColumnIds);
+  const sorting = useColumnSorts();
+  const dnd = useKanbanDragAndDrop(props, {
+    rejectedStatusId: colCfg.rejectedStatusId,
+    laneColumnIds: colCfg.laneColumnIds,
+    sortedColumnIds: sorting.sortedColumnIds,
+  });
   const modals = useColumnCrudModals(onColumnsChange);
   const rejectedVacancies = sortByManualOrder(
     vacancies.filter((v) => v.status === colCfg.rejectedStatusId),
   );
-  const deletingVacanciesCount = modals.deletingColumn
-    ? vacancies.filter((v) => v.status === modals.deletingColumn?.id).length
-    : 0;
 
   return (
     <div className="kanban-wrapper" ref={wrapperRef} style={WRAPPER_STYLE}>
@@ -65,6 +66,9 @@ export default function KanbanBoard(props: KanbanBoardProps): React.ReactElement
         onCardClick={props.onCardClick}
         onStatusChange={props.onStatusChange}
         onToggleSelect={props.onToggleSelect}
+        onSetSelected={props.onSetSelected}
+        sorts={sorting.sorts}
+        onSortChange={sorting.setColumnSort}
         onOpenCreate={() => modals.setIsCreateOpen(true)}
         snapScroll={snapScroll}
         hiddenVacancyIds={hiddenVacancyIds}
@@ -88,24 +92,10 @@ export default function KanbanBoard(props: KanbanBoardProps): React.ReactElement
         hiddenVacancyIds={hiddenVacancyIds}
       />
 
-      <ColumnCreateModal
-        isOpen={modals.isCreateOpen}
-        onClose={() => modals.setIsCreateOpen(false)}
-        onCreate={modals.handleCreateColumn}
-      />
-      <ColumnEditModal
-        isOpen={Boolean(modals.editingColumn)}
-        column={modals.editingColumn}
-        onClose={() => modals.setEditingColumn(null)}
-        onSave={modals.handleSaveColumn}
-      />
-      <ColumnDeleteModal
-        isOpen={Boolean(modals.deletingColumn)}
-        column={modals.deletingColumn}
-        availableColumns={colCfg.funnelColumns}
-        vacanciesCount={deletingVacanciesCount}
-        onClose={() => modals.setDeletingColumn(null)}
-        onDelete={modals.handleDeleteColumn}
+      <KanbanColumnModals
+        modals={modals}
+        funnelColumns={colCfg.funnelColumns}
+        vacancies={vacancies}
       />
     </div>
   );

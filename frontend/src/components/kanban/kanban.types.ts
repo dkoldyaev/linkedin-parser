@@ -1,4 +1,5 @@
 import type { BoardColumn, Vacancy } from '../../types/models';
+import type { ColumnSort } from './columnSort';
 import type React from 'react';
 
 export interface KanbanBoardProps {
@@ -9,6 +10,8 @@ export interface KanbanBoardProps {
   onStatusChange: (vacancyId: number, newStatus: string, lane?: number) => void;
   selectedIds?: number[];
   onToggleSelect?: (vacancyId: number) => void;
+  /** Bulk select / deselect (used by the column "select all" checkbox). */
+  onSetSelected?: (vacancyIds: number[], selected: boolean) => void;
   onStatusChangeMulti?: (vacancyIds: number[], newStatus: string, lane?: number) => void;
   onReorder?: (columnId: string, ids: number[], lane: number, movedId: number | null) => void;
   hiddenVacancyIds?: Set<number>;
@@ -29,6 +32,8 @@ export interface DropDispatchArgs {
   vacancies: Vacancy[];
   selectedIds: number[];
   laneColumnIds: Set<string>;
+  /** Columns with an active sort: manual reordering inside them is disabled. */
+  sortedColumnIds: Set<string>;
   onStatusChange: (vacancyId: number, newStatus: string, lane?: number) => void;
   onStatusChangeMulti?: (vacancyIds: number[], newStatus: string, lane?: number) => void;
   onReorder?: (colId: string, ids: number[], lane: number, movedId: number | null) => void;
@@ -52,6 +57,9 @@ export interface KanbanFunnelColumnProps {
   onCardClick: (v: Vacancy) => void;
   onStatusChange: (vid: number, status: string, lane?: number) => void;
   onToggleSelect?: (vid: number) => void;
+  onSetSelected?: (ids: number[], selected: boolean) => void;
+  sort?: ColumnSort | null;
+  onSortChange?: (colId: string, sort: ColumnSort | null) => void;
   onDragOver: (e: React.DragEvent<HTMLElement>, colId: string, lane?: number) => void;
   onDragLeave: (e: React.DragEvent<HTMLElement>, colId: string) => void;
   onDrop: (e: React.DragEvent<HTMLElement>, colId: string, lane?: number) => void;

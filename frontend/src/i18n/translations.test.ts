@@ -120,6 +120,12 @@ const KNOWN_DYNAMIC_KEYS: string[] = [
   'pages.about.f_extension_title',
   'pages.about.f_extension_headline',
   'pages.about.f_extension_desc',
+  // Column sort fields (`kanban.sort.fields.${field}`)
+  'kanban.sort.fields.created_at',
+  'kanban.sort.fields.salary',
+  'kanban.sort.fields.score',
+  'kanban.sort.fields.company',
+  'kanban.sort.fields.title',
 ];
 
 function isTCallExpression(node: ts.Node): node is ts.CallExpression {

@@ -114,6 +114,20 @@ export const translations: Record<'ru' | 'en', Record<string, TranslationNode>> 
       bulk_delete_title: 'Удалить выделенные',
       confirm_delete_selected: 'Вы уверены, что хотите удалить {count} карточек?',
       select_card: 'Выделить карточку',
+      select_column: 'Выделить все карточки в колонке',
+      deselect_column: 'Снять выделение с колонки',
+      sort: {
+        title: 'Сортировка',
+        active: 'Сортировка: {field}',
+        manual: 'Ручной порядок',
+        fields: {
+          created_at: 'Дата добавления',
+          salary: 'Зарплата',
+          score: 'Скоринг',
+          company: 'Компания',
+          title: 'Название',
+        },
+      },
       ai_pending: 'Ожидание AI-анализа...',
     },
     workplace: {
@@ -556,6 +570,20 @@ export const translations: Record<'ru' | 'en', Record<string, TranslationNode>> 
       bulk_delete_title: 'Delete selected',
       confirm_delete_selected: 'Are you sure you want to delete {count} cards?',
       select_card: 'Select card',
+      select_column: 'Select all cards in column',
+      deselect_column: 'Deselect column',
+      sort: {
+        title: 'Sort',
+        active: 'Sorted by {field}',
+        manual: 'Manual order',
+        fields: {
+          created_at: 'Date added',
+          salary: 'Salary',
+          score: 'Score',
+          company: 'Company',
+          title: 'Title',
+        },
+      },
       ai_pending: 'Awaiting AI analysis...',
     },
     workplace: {

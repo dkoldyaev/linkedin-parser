@@ -21,6 +21,7 @@ function handleMultiCardDrop(args: DropDispatchArgs): boolean {
 
 function handleReorderCardDrop(args: DropDispatchArgs, draggedStatus: string): boolean {
   if (!args.onReorder || args.laneColumnIds.has(args.columnId)) return false;
+  if (args.sortedColumnIds.has(args.columnId)) return false;
   const ids = buildReorderedIds(args.vacancies, args.columnId, args.vid, args.targetIndex);
   const method = draggedStatus === args.columnId ? 'drag_reorder' : 'drag_and_drop';
   trackEvent(EVENTS.VACANCY_STATUS_CHANGE, {
@@ -35,6 +36,8 @@ function handleReorderCardDrop(args: DropDispatchArgs, draggedStatus: string): b
 function dispatchCardDrop(args: DropDispatchArgs): void {
   const dragged = args.vacancies.find((v) => v.id === args.vid);
   if (!dragged) return;
+  // Reordering inside a sorted column is disabled: dropping a card back into it is a no-op.
+  if (args.sortedColumnIds.has(args.columnId) && dragged.status === args.columnId) return;
   if (handleMultiCardDrop(args)) return;
   if (handleReorderCardDrop(args, dragged.status)) return;
 
@@ -56,13 +59,19 @@ function resolveTargetLane(
   return laneColumnIds.has(columnId) ? dragOverLane : 0;
 }
 
+export interface KanbanDndColumnsConfig {
+  rejectedStatusId: string;
+  laneColumnIds: Set<string>;
+  sortedColumnIds: Set<string>;
+}
+
 function resolveTargetDropIndex(
   e: React.DragEvent<HTMLElement>,
   columnId: string,
-  rejectedStatusId: string,
-  laneColumnIds: Set<string>,
+  cfg: KanbanDndColumnsConfig,
 ): number | null {
-  if (columnId === rejectedStatusId || laneColumnIds.has(columnId)) return null;
+  if (columnId === cfg.rejectedStatusId) return null;
+  if (cfg.laneColumnIds.has(columnId) || cfg.sortedColumnIds.has(columnId)) return null;
   return computeDropIndex(e);
 }
 
@@ -73,11 +82,8 @@ export function parseDraggedVacancyId(e: React.DragEvent<HTMLElement>): number |
   return Number.isNaN(parsed) ? null : parsed;
 }
 
-export function useKanbanDragAndDrop(
-  props: KanbanBoardProps,
-  rejectedStatusId: string,
-  laneColumnIds: Set<string>,
-) {
+export function useKanbanDragAndDrop(props: KanbanBoardProps, cfg: KanbanDndColumnsConfig) {
+  const { laneColumnIds } = cfg;
   const [dragOverColumn, setDragOverColumn] = useState<string | null>(null);
   const [dropIndex, setDropIndex] = useState<number | null>(null);
   const [dragOverLane, setDragOverLane] = useState<number>(0);
@@ -93,7 +99,7 @@ export function useKanbanDragAndDrop(
   const handleDragOver = (e: React.DragEvent<HTMLElement>, columnId: string) => {
     e.preventDefault();
     setDragOverColumn(columnId);
-    const idx = resolveTargetDropIndex(e, columnId, rejectedStatusId, laneColumnIds);
+    const idx = resolveTargetDropIndex(e, columnId, cfg);
     if (idx !== null) {
       setDropIndex((prev) => (prev === idx ? prev : idx));
     }
@@ -122,7 +128,7 @@ export function useKanbanDragAndDrop(
   ) => {
     e.preventDefault();
     const lane = resolveTargetLane(forcedLane, columnId, laneColumnIds, dragOverLane);
-    const targetIndex = resolveTargetDropIndex(e, columnId, rejectedStatusId, laneColumnIds);
+    const targetIndex = resolveTargetDropIndex(e, columnId, cfg);
 
     setDragOverColumn(null);
     setDropIndex(null);
@@ -139,6 +145,7 @@ export function useKanbanDragAndDrop(
       vacancies: props.vacancies,
       selectedIds: props.selectedIds || [],
       laneColumnIds,
+      sortedColumnIds: cfg.sortedColumnIds,
       onStatusChange: props.onStatusChange,
       onStatusChangeMulti: props.onStatusChangeMulti,
       onReorder: props.onReorder,

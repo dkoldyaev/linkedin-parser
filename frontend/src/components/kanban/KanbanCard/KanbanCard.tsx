@@ -73,6 +73,10 @@ function createCardHandlers(opts: CardHandlerOptions) {
   };
 }
 
+function resolveCardTone(matchScore: number | undefined) {
+  return matchScore === undefined ? undefined : resolveScoreTone(matchScore);
+}
+
 function computeMatchScore(vacancy: Vacancy): number | undefined {
   const rawScore = vacancy.calculated_score ?? vacancy.match_score;
   return rawScore != null ? Math.round(rawScore) : undefined;
@@ -139,7 +143,7 @@ export default function KanbanCard({
   return (
     <Card
       compact={isCompact}
-      tone={matchScore !== undefined ? resolveScoreTone(matchScore) : undefined}
+      tone={resolveCardTone(matchScore)}
       selected={isSelected}
       interactive
       onClick={handlers.handleCardClick}

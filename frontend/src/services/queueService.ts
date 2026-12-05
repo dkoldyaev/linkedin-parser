@@ -8,8 +8,13 @@ export class QueueService {
     this.client = client;
   }
 
-  getTasks(): Promise<QueueTask[]> {
-    return this.client.get<QueueTask[]>('/api/v2/queue/links');
+  async getTasks(): Promise<QueueTask[]> {
+    // Backend returns { links: QueueTask[], total, pending_count, ... }; tolerate a bare array too.
+    const data = await this.client.get<QueueTask[] | { links?: QueueTask[] }>(
+      '/api/v2/queue/links',
+    );
+    if (Array.isArray(data)) return data;
+    return Array.isArray(data?.links) ? data.links : [];
   }
 
   cancelTask(taskId: string | number): Promise<void> {

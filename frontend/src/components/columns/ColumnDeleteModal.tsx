@@ -12,8 +12,8 @@ import {
 } from '@blueprint/ui-kit';
 import React, { useState } from 'react';
 import type { BoardColumn } from '../../types/models';
-import { STATUS_NOT_CONTACTED } from '../../constants/columns';
 import { SectionStack } from '../common/SectionStack';
+import { STATUS_NOT_CONTACTED } from '../../constants/columns';
 import { TitledSection } from '../common/TitledSection';
 import { Trash2 } from 'lucide-react';
 import { useTranslation } from '../../i18n/I18nContext';

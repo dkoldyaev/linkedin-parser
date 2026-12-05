@@ -1,6 +1,6 @@
 import { Paragraph, Text } from '@blueprint/ui-kit';
-import { Sparkles } from 'lucide-react';
 import React from 'react';
+import { Sparkles } from 'lucide-react';
 import { TitledSection } from '../common/TitledSection';
 import { useTranslation } from '../../i18n/I18nContext';
 

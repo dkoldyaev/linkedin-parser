@@ -1,9 +1,9 @@
+import { type UiVacancyHistoryItem, VacancyHistorySection } from './VacancyHistorySection';
 import React from 'react';
 import { SectionStack } from '../common/SectionStack';
 import type { Vacancy } from '../../types/models';
 import { VacancyAiSummarySection } from './VacancyAiSummarySection';
 import { VacancyCompanySection } from './VacancyCompanySection';
-import { type UiVacancyHistoryItem, VacancyHistorySection } from './VacancyHistorySection';
 import { VacancyNotesSection } from './VacancyNotesSection';
 import { VacancySkillsSection } from './VacancySkillsSection';
 

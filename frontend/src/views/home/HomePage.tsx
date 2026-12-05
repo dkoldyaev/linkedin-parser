@@ -85,6 +85,7 @@ export default function HomePage(props: HomePageProps): React.ReactElement {
         onStatusChange={actions.handleStatusChange}
         selectedIds={actions.selectedIds}
         onToggleSelect={actions.toggleSelect}
+        onSetSelected={actions.setSelected}
         onStatusChangeMulti={actions.handleStatusChangeMulti}
         onReorder={actions.handleReorder}
         hiddenVacancyIds={data.hiddenVacancyIds}

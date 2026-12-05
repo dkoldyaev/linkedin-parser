@@ -1,20 +1,16 @@
 import {
-  AlertBanner,
   Button,
-  Flex,
   Form,
   FormField,
   Input,
   Label,
   ModalBody,
   ModalFooter,
-  Section,
   Textarea,
 } from '@blueprint/ui-kit';
 import React from 'react';
-import { useTranslation } from '../../i18n/I18nContext';
-import { SectionStack } from '../common/SectionStack';
 import { TitledSection } from '../common/TitledSection';
+import { useTranslation } from '../../i18n/I18nContext';
 
 const FORM_STYLE: React.CSSProperties = {
   display: 'flex',
@@ -51,13 +47,8 @@ export default function BatchImportFormView({
     <form onSubmit={onSubmit} style={FORM_STYLE}>
       <ModalBody>
         <Form errorMessage={error}>
-          <SectionStack>
-            <TitledSection title={<Label required>{t('batchModal.urls_label')}</Label>}>
-            <FormField
-              hint={t('batchModal.urls_hint')}
-              required
-              disabled={loading}
-            >
+          <TitledSection title={<Label required>{t('batchModal.urls_label')}</Label>}>
+            <FormField hint={t('batchModal.urls_hint')} required disabled={loading}>
               {(a11yProps) => (
                 <Textarea
                   {...a11yProps}
@@ -69,24 +60,20 @@ export default function BatchImportFormView({
                 />
               )}
             </FormField>
-            </TitledSection>
-            <TitledSection title={<Label>{t('batchModal.tags_label')}</Label>}>
-              <FormField
-                hint={t('batchModal.tags_hint')}
-                disabled={loading}
-              >
-                {(a11yProps) => (
-                  <Input
-                    {...a11yProps}
-                    type="text"
-                    value={tagsInput}
-                    onChange={(e) => onTagsChange(e.target.value)}
-                    placeholder={t('batchModal.tags_placeholder')}
-                  />
-                )}
-              </FormField>
-            </TitledSection>
-          </SectionStack>
+          </TitledSection>
+          <TitledSection title={<Label>{t('batchModal.tags_label')}</Label>}>
+            <FormField hint={t('batchModal.tags_hint')} disabled={loading}>
+              {(a11yProps) => (
+                <Input
+                  {...a11yProps}
+                  type="text"
+                  value={tagsInput}
+                  onChange={(e) => onTagsChange(e.target.value)}
+                  placeholder={t('batchModal.tags_placeholder')}
+                />
+              )}
+            </FormField>
+          </TitledSection>
         </Form>
       </ModalBody>
 

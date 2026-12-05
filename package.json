@@ -101,11 +101,20 @@
     "test:parsers": "pnpm run parsers:check",
     "test:frontend": "pnpm --dir frontend test",
     "parsers:sync": "node scripts/sync-parsers.mjs",
-    "parsers:check": "node scripts/sync-parsers.mjs --check"
+    "parsers:check": "node scripts/sync-parsers.mjs --check",
+    "prepare": "husky"
   },
   "pnpm": {
     "overrides": {
       "esbuild": "^0.28.2"
     }
+  },
+  "devDependencies": {
+    "husky": "^9.1.7",
+    "lint-staged": "^17.6.3",
+    "prettier": "^3.10.1"
+  },
+  "lint-staged": {
+    "{frontend,packages,extension/popup-src}/**/*.{ts,tsx,js,jsx,mjs,css,json}": "prettier --write --ignore-unknown"
   }
 }

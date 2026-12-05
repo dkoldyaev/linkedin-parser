@@ -15,7 +15,6 @@ import {
 import React, { useState } from 'react';
 import { resolveHexFromPalette, resolvePaletteFromHex } from './columnPalette';
 import { Plus } from 'lucide-react';
-import { SectionStack } from '../common/SectionStack';
 import { TitledSection } from '../common/TitledSection';
 import { useTranslation } from '../../i18n/I18nContext';
 
@@ -108,42 +107,40 @@ export default function ColumnCreateModal({
 
       <ModalBody>
         <Form id="create-column-form" onSubmit={form.handleSubmit} errorMessage={form.error}>
-          <SectionStack>
-            <TitledSection title={<Label required>{t('kanban.column_name_placeholder')}</Label>}>
-              <FormField required>
-                {(a11yProps) => (
-                  <Input
-                    {...a11yProps}
-                    placeholder={t('kanban.column_name_placeholder')}
-                    value={form.name}
-                    onChange={(e) => form.setName(e.target.value)}
-                    autoFocus
-                    required
-                  />
-                )}
-              </FormField>
-            </TitledSection>
-            <TitledSection title={<Label>{t('kanban.column_color')}</Label>}>
-              <FormField>
-                <ColorPicker
-                  value={resolvePaletteFromHex(form.color)}
-                  onChange={(palette) => form.setColor(resolveHexFromPalette(palette))}
+          <TitledSection title={<Label required>{t('kanban.column_name_placeholder')}</Label>}>
+            <FormField required>
+              {(a11yProps) => (
+                <Input
+                  {...a11yProps}
+                  placeholder={t('kanban.column_name_placeholder')}
+                  value={form.name}
+                  onChange={(e) => form.setName(e.target.value)}
+                  autoFocus
+                  required
                 />
-              </FormField>
-            </TitledSection>
-            <TitledSection title={<Label>{t('kanban.stages_label')}</Label>}>
-              <FormField hint={t('kanban.enable_stages_hint')}>
-                {(a11yProps) => (
-                  <Checkbox
-                    {...a11yProps}
-                    checked={form.hasLanes}
-                    onChange={(e) => form.setHasLanes(e.target.checked)}
-                    label={t('kanban.enable_stages')}
-                  />
-                )}
-              </FormField>
-            </TitledSection>
-          </SectionStack>
+              )}
+            </FormField>
+          </TitledSection>
+          <TitledSection title={<Label>{t('kanban.column_color')}</Label>}>
+            <FormField>
+              <ColorPicker
+                value={resolvePaletteFromHex(form.color)}
+                onChange={(palette) => form.setColor(resolveHexFromPalette(palette))}
+              />
+            </FormField>
+          </TitledSection>
+          <TitledSection title={<Label>{t('kanban.stages_label')}</Label>}>
+            <FormField hint={t('kanban.enable_stages_hint')}>
+              {(a11yProps) => (
+                <Checkbox
+                  {...a11yProps}
+                  checked={form.hasLanes}
+                  onChange={(e) => form.setHasLanes(e.target.checked)}
+                  label={t('kanban.enable_stages')}
+                />
+              )}
+            </FormField>
+          </TitledSection>
         </Form>
       </ModalBody>
 

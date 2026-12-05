@@ -177,12 +177,22 @@ function useBoardDragHandlers(args: UseVacancyBoardActionsArgs) {
   return { handleStatusChange, handleReorder, handleStatusChangeMulti };
 }
 
+function applySelection(prev: number[], ids: number[], selected: boolean): number[] {
+  const affected = new Set(ids);
+  const rest = prev.filter((x) => !affected.has(x));
+  return selected ? [...rest, ...ids] : rest;
+}
+
 function useBulkSelectionHandlers(args: UseVacancyBoardActionsArgs) {
   const [selectedIds, setSelectedIds] = useState<number[]>([]);
   const [bulkTagInput, setBulkTagInput] = useState('');
 
   const toggleSelect = useCallback((id: number) => {
     setSelectedIds((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
+  }, []);
+
+  const setSelected = useCallback((ids: number[], selected: boolean) => {
+    setSelectedIds((prev) => applySelection(prev, ids, selected));
   }, []);
 
   const handleBulkAddTag = async () => {
@@ -247,6 +257,7 @@ function useBulkSelectionHandlers(args: UseVacancyBoardActionsArgs) {
     bulkTagInput,
     setBulkTagInput,
     toggleSelect,
+    setSelected,
     handleBulkAddTag,
     handleBulkRemoveTag,
     handleBulkDeleteSelected,

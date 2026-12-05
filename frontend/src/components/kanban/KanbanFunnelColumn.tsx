@@ -9,10 +9,13 @@ import {
   Text,
 } from '@blueprint/ui-kit';
 import type { BoardColumn, Vacancy } from '../../types/models';
+import { type ColumnSort, type SalaryContext, sortVacanciesBy } from './columnSort';
 import { BASE_STATUSES } from '../../constants/columns';
 import { Inbox } from 'lucide-react';
 import KanbanCard from './KanbanCard/KanbanCard';
 import KanbanColumnMenu from './KanbanColumnMenu';
+import KanbanColumnSelectAll from './KanbanColumnSelectAll';
+import KanbanColumnSortMenu from './KanbanColumnSortMenu';
 import type { KanbanFunnelColumnProps } from './kanban.types';
 import KanbanLanesDropOverlay from './KanbanLanesDropOverlay';
 import React from 'react';
@@ -24,12 +27,19 @@ export type { KanbanFunnelColumnProps };
 
 const INBOX_ICON = <Icon icon={Inbox} size="md" />;
 
+interface ColumnOrderOptions {
+  isLaneColumn: boolean;
+  sort: ColumnSort | null;
+  salaryCtx: SalaryContext;
+}
+
 function prepareColumnVacancies(
   vacancies: Vacancy[],
   colId: string,
-  isLaneColumn: boolean,
+  { isLaneColumn, sort, salaryCtx }: ColumnOrderOptions,
 ): Vacancy[] {
-  const filtered = sortByManualOrder(vacancies.filter((v) => v.status === colId));
+  const inColumn = vacancies.filter((v) => v.status === colId);
+  const filtered = sort ? sortVacanciesBy(inColumn, sort, salaryCtx) : sortByManualOrder(inColumn);
   if (isLaneColumn) {
     filtered.sort((a, b) => (b.lane ?? 0) - (a.lane ?? 0));
   }
@@ -75,13 +85,23 @@ function buildCardsWithIndicator(
   return cardsWithIndicator;
 }
 
-function computeFunnelColumnVisibility(
-  isLaneColumn: boolean,
-  isDragOverThis: boolean,
-  dropIndex: number | null,
-  draggingId: number | null,
-) {
-  const showIndicator = !isLaneColumn && isDragOverThis && dropIndex !== null;
+interface FunnelColumnVisibilityArgs {
+  isLaneColumn: boolean;
+  isSorted: boolean;
+  isDragOverThis: boolean;
+  dropIndex: number | null;
+  draggingId: number | null;
+}
+
+function computeFunnelColumnVisibility({
+  isLaneColumn,
+  isSorted,
+  isDragOverThis,
+  dropIndex,
+  draggingId,
+}: FunnelColumnVisibilityArgs) {
+  // A sorted column has no manual order, so there is no drop position to show.
+  const showIndicator = !isLaneColumn && !isSorted && isDragOverThis && dropIndex !== null;
   const showLanesOverlay = isLaneColumn && draggingId !== null && isDragOverThis;
   return { showIndicator, showLanesOverlay };
 }
@@ -95,38 +115,52 @@ function resolveColumnName(col: BoardColumn, t: (path: string) => string): strin
   return col.name || col.id;
 }
 
+function renderHeaderActions(
+  props: KanbanFunnelColumnProps,
+  sort: ColumnSort | null,
+): React.ReactElement {
+  const { col } = props;
+  return (
+    <div style={{ display: 'flex', alignItems: 'center' }}>
+      <KanbanColumnSortMenu sort={sort} onChange={(next) => props.onSortChange?.(col.id, next)} />
+      <KanbanColumnMenu
+        col={col}
+        isBase={BASE_STATUSES.includes(col.id)}
+        isMenuOpen={props.activeMenuColId === col.id}
+        onToggleMenu={props.onToggleMenu}
+        onEdit={props.onEditColumn}
+        onDelete={props.onDeleteColumn}
+      />
+    </div>
+  );
+}
+
 export default function KanbanFunnelColumn(props: KanbanFunnelColumnProps): React.ReactElement {
-  const { t } = useTranslation();
+  const { t, exchangeRates } = useTranslation();
   const { col, laneColumnIds, dragOverColumn, draggingId, dropIndex } = props;
+  const sort = props.sort ?? null;
 
   const isLaneColumn = laneColumnIds.has(col.id);
-  const columnVacancies = prepareColumnVacancies(props.vacancies, col.id, isLaneColumn);
-  const isDragOverThis = dragOverColumn === col.id;
-  const hiddenVacancyIds = props.hiddenVacancyIds || new Set<number>();
-  const visibleColumnCount = columnVacancies.reduce(
-    (acc, v) => acc + (hiddenVacancyIds.has(v.id) ? 0 : 1),
-    0,
-  );
-  const { showIndicator, showLanesOverlay } = computeFunnelColumnVisibility(
+  const columnVacancies = prepareColumnVacancies(props.vacancies, col.id, {
     isLaneColumn,
+    sort,
+    salaryCtx: { exchangeRates },
+  });
+  const hiddenVacancyIds = props.hiddenVacancyIds || new Set<number>();
+  const visibleIds = columnVacancies.filter((v) => !hiddenVacancyIds.has(v.id)).map((v) => v.id);
+  const isDragOverThis = dragOverColumn === col.id;
+  const { showIndicator, showLanesOverlay } = computeFunnelColumnVisibility({
+    isLaneColumn,
+    isSorted: sort !== null,
     isDragOverThis,
     dropIndex,
     draggingId,
-  );
+  });
   const showEmptyState = columnVacancies.length === 0 && !showIndicator;
   const cardsWithIndicator = buildCardsWithIndicator(columnVacancies, showIndicator, props);
   const columnName = resolveColumnName(col, t);
 
-  const menuSlot = (
-    <KanbanColumnMenu
-      col={col}
-      isBase={BASE_STATUSES.includes(col.id)}
-      isMenuOpen={props.activeMenuColId === col.id}
-      onToggleMenu={props.onToggleMenu}
-      onEdit={props.onEditColumn}
-      onDelete={props.onDeleteColumn}
-    />
-  );
+  const menuSlot = renderHeaderActions(props, sort);
 
   return (
     <TableCol
@@ -137,12 +171,17 @@ export default function KanbanFunnelColumn(props: KanbanFunnelColumnProps): Reac
     >
       <TableHeader size="sm" actions={menuSlot}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--ui-space-2)' }}>
+          <KanbanColumnSelectAll
+            ids={visibleIds}
+            selectedIds={props.selectedIds}
+            onSetSelected={props.onSetSelected}
+          />
           <StatusDot tone={resolveToneFromHex(col.color)} size="sm" />
           <Text variant="mono" weight="bold">
             {columnName}
           </Text>
           <Badge variant="subtle" size="sm">
-            {visibleColumnCount}
+            {visibleIds.length}
           </Badge>
         </div>
       </TableHeader>

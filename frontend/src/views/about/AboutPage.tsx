@@ -1,6 +1,6 @@
+import AboutFeatureCard, { type AboutFeature } from './AboutFeatureCard';
 import { ArrowRight, Columns3, Flame, Puzzle, Sparkles } from 'lucide-react';
 import { Button, Icon, PageLayout, Text } from '@blueprint/ui-kit';
-import AboutFeatureCard, { type AboutFeature } from './AboutFeatureCard';
 import AboutOverviewSection from './AboutOverviewSection';
 import { Link } from 'react-router-dom';
 import { useTranslation } from '../../i18n/I18nContext';
