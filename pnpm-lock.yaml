@@ -261,9 +261,18 @@ importers:
       eslint-plugin-boundaries:
         specifier: ^7.4.2
         version: 7.4.5(@typescript-eslint/parser@8.74.0(eslint@10.15.0)(typescript@6.0.3))(eslint@10.15.0)
+      husky:
+        specifier: ^9.1.7
+        version: 9.1.7
       jsdom:
         specifier: ^31.0.0
         version: 31.0.1(@napi-rs/canvas@1.2.1)
+      lint-staged:
+        specifier: ^17.6.3
+        version: 17.6.3
+      prettier:
+        specifier: ^3.10.1
+        version: 3.10.1
       react:
         specifier: ^19.2.8
         version: 19.3.1
