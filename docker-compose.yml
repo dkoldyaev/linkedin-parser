@@ -63,6 +63,20 @@ services:
       - ADMIN_EMAILS=${ADMIN_EMAILS}
       - ADMIN_EMAIL=${ADMIN_EMAIL}
       - ADMIN_PASSWORD=${ADMIN_PASSWORD}
+      # Billing: quotas, plans and the payment adapter (see the "billing" block in .env.example)
+      - BILLING_ENABLED=${BILLING_ENABLED:-true}
+      - BILLING_FREE_SCORINGS_PER_DAY=${BILLING_FREE_SCORINGS_PER_DAY:-10}
+      - BILLING_DAY_TIMEZONE=${BILLING_DAY_TIMEZONE:-UTC}
+      - BILLING_ADMINS_UNLIMITED=${BILLING_ADMINS_UNLIMITED:-true}
+      - BILLING_CURRENCY=${BILLING_CURRENCY:-USD}
+      # JSON list of plans; no default here (compose cannot nest braces), set it in .env
+      - BILLING_PLANS=${BILLING_PLANS:-[]}
+      - PAYMENT_GATEWAY=${PAYMENT_GATEWAY:-mock}
+      - PAYMENT_MOCK_API_URL=http://payment-mock:4010/mock-pay
+      - PAYMENT_MOCK_SECRET=${PAYMENT_MOCK_SECRET:?Set a random PAYMENT_MOCK_SECRET}
+      - PAYMENT_MOCK_WEBHOOK_URL=http://app:8000/api/v2/webhooks/payments/mock
+      - STRIPE_SECRET_KEY=${STRIPE_SECRET_KEY:-}
+      - STRIPE_WEBHOOK_SECRET=${STRIPE_WEBHOOK_SECRET:-}
     depends_on:
       - mercure
     healthcheck:
@@ -71,6 +85,25 @@ services:
       timeout: 5s
       retries: 3
       start_period: 15s
+
+  # Emulated payment gateway (hosted checkout page + signed webhooks), used when PAYMENT_GATEWAY=mock.
+  payment-mock:
+    container_name: ${APP_NAME_PREFIX:?Set APP_NAME_PREFIX}-linkedin-parser-payment-mock
+    build:
+      context: services/payment-mock
+    restart: unless-stopped
+    expose:
+      - "4010"
+    environment:
+      - PORT=4010
+      - BASE_PATH=/mock-pay
+      - PUBLIC_URL=${APP_URL}/mock-pay
+      - MOCK_PAYMENT_SECRET=${PAYMENT_MOCK_SECRET:?Set a random PAYMENT_MOCK_SECRET}
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:4010/mock-pay/health"]
+      interval: 10s
+      timeout: 3s
+      retries: 3
 
   mercure:
     container_name: ${APP_NAME_PREFIX:?Set APP_NAME_PREFIX}-linkedin-parser-mercure

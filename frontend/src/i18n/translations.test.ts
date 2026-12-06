@@ -104,6 +104,7 @@ const KNOWN_DYNAMIC_KEYS: string[] = [
   'pages.nav.home',
   'pages.nav.cv',
   'pages.nav.stat',
+  'pages.nav.billing',
   'pages.nav.apikeys',
   'pages.nav.howtouse',
   'pages.nav.about',

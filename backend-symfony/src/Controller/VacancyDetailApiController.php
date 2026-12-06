@@ -9,6 +9,8 @@ use App\Entity\User;
 use App\Entity\Vacancy;
 use App\Entity\VacancyCVAnalysis;
 use App\Service\Llm\LlmManager;
+use App\Service\Billing\BillingQuotaService;
+use App\Service\Billing\QuotaExceededException;
 use App\Service\VacancyScoringService;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
@@ -64,6 +66,7 @@ class VacancyDetailApiController extends AbstractController
         Request $request,
         EntityManagerInterface $entityManager,
         VacancyScoringService $scoringService,
+        BillingQuotaService $billingQuota,
         #[CurrentUser] ?User $user
     ): JsonResponse {
         if ($user === null) {
@@ -88,6 +91,14 @@ class VacancyDetailApiController extends AbstractController
             return new JsonResponse([
                 'detail' => 'Vacancy has no description. Please provide a description before requesting compatibility analysis.',
             ], Response::HTTP_BAD_REQUEST);
+        }
+
+        if ($billingQuota->remaining($user) === 0) {
+            return new JsonResponse([
+                'detail' => 'No scorings left today. Buy a plan or wait for the daily free scorings to renew.',
+                'code' => QuotaExceededException::ERROR_CODE,
+                'quota' => $billingQuota->getStatus($user),
+            ], Response::HTTP_PAYMENT_REQUIRED);
         }
 
         $scoringService->triggerScoringForVacancy($vacancy, $user);

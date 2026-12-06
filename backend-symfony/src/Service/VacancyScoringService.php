@@ -7,10 +7,13 @@ namespace App\Service;
 use App\Entity\ApprovedCV;
 use App\Entity\ProcessingQueueItem;
 use App\Entity\User;
+use App\Entity\UserLLMTokenUsage;
 use App\Entity\Vacancy;
 use App\Entity\UserSetting;
 use App\Entity\VacancyCVAnalysis;
 use App\Message\ScoreVacancyMessage;
+use App\Service\Billing\BillingQuotaService;
+use App\Service\Billing\QuotaExceededException;
 use App\Service\Mercure\MercurePublisherService;
 use App\Service\Scoring\ScoringApiClient;
 use App\Service\Scoring\ScoringApiUnavailableException;
@@ -49,7 +52,8 @@ class VacancyScoringService
         MercurePublisherService $mercure,
         MessageBusInterface $messageBus,
         SerializerInterface $serializer,
-        LoggerInterface $logger
+        LoggerInterface $logger,
+        private readonly BillingQuotaService $billingQuota,
     ) {
         $this->entityManager = $entityManager;
         $this->scoringApi = $scoringApi;
@@ -110,8 +114,13 @@ class VacancyScoringService
 
         $now = new \DateTimeImmutable();
         $queuedCount = 0;
+        // Re-scoring after a CV change queues only what the user can still pay for; the rest stays outdated.
+        $allowance = $this->billingQuota->remaining($user);
 
         foreach ($vacancies as $vacancy) {
+            if ($allowance !== null && $queuedCount >= $allowance) {
+                break;
+            }
             $desc = $vacancy->getDescription();
             if ($desc === null || trim($desc) === '') {
                 continue;
@@ -253,12 +262,22 @@ class VacancyScoringService
         }
 
         try {
+            $charge = $this->billingQuota->reserve($user, $vacancyId);
+        } catch (QuotaExceededException $e) {
+            $this->logger->info(sprintf('Scoring of vacancy %d skipped for user %d: quota exceeded', $vacancyId, (int)$user->getId()));
+            $this->failQueueItemsForVacancy($vacancyId, $user, $e->getMessage());
+            $this->publishQueueUpdated($user, $vacancyId);
+            return;
+        }
+
+        try {
             $taskId = $this->scoringApi->createTask(
                 $description,
                 (string)$cv->getContent(),
                 $this->resolveLanguage($user),
                 self::buildExternalId($vacancyId, (int)$user->getId(), $cv->getRevision())
             );
+            $this->billingQuota->confirm($charge, $taskId);
             $this->markQueueItemsProcessing($vacancyId, $user, $taskId);
             $this->logger->info(sprintf('Submitted vacancy %d to scoring-api as task %s', $vacancyId, $taskId));
             return;
@@ -268,11 +287,13 @@ class VacancyScoringService
                 throw new RecoverableMessageHandlingException($e->getMessage(), 0, $e);
             }
             $this->logger->error(sprintf('scoring-api unavailable for vacancy %d, giving up: %s', $vacancyId, $e->getMessage()));
+            $this->billingQuota->release($charge);
             $this->failQueueItemsForVacancy($vacancyId, $user, $e->getMessage());
         } catch (\Throwable $e) {
             $this->logger->error(sprintf('Error submitting vacancy %d to scoring-api: %s', $vacancyId, $e->getMessage()), [
                 'exception' => $e,
             ]);
+            $this->billingQuota->release($charge);
             $this->failQueueItemsForVacancy($vacancyId, $user, $e->getMessage());
         }
 
@@ -323,10 +344,49 @@ class VacancyScoringService
             }
             $this->logger->error(sprintf('scoring-api task %s for vacancy %d failed: %s', $taskId, $ids['vacancy_id'], $error));
             $this->failQueueItemsForVacancy($ids['vacancy_id'], $user, $error);
+            // The user pays only for delivered reports: give the scoring back.
+            if ($taskId !== '') {
+                $this->billingQuota->releaseForTask($taskId);
+            }
         }
 
+        $this->recordTokenUsage($user, $payload['usage'] ?? null);
         $this->publishQueueUpdated($user, $ids['vacancy_id']);
         return true;
+    }
+
+    /**
+     * Records the task's LLM token usage (sent by scoring-api per provider/model) against the user, as the legacy
+     * backend did for its own LLM calls. Failed tasks are recorded too: their tokens were billed.
+     */
+    private function recordTokenUsage(User $user, mixed $usage): void
+    {
+        $byModel = is_array($usage) && is_array($usage['by_model'] ?? null) ? $usage['by_model'] : [];
+        $now = new \DateTimeImmutable();
+        $recorded = false;
+        foreach ($byModel as $entry) {
+            if (!is_array($entry)) {
+                continue;
+            }
+            $prompt = max(0, (int)($entry['input_tokens'] ?? 0));
+            $completion = max(0, (int)($entry['output_tokens'] ?? 0));
+            if ($prompt + $completion === 0) {
+                continue;
+            }
+            $this->entityManager->persist(new UserLLMTokenUsage(
+                $user,
+                mb_substr((string)($entry['provider'] ?? 'scoring-api'), 0, 32),
+                mb_substr((string)($entry['model'] ?? 'unknown'), 0, 64),
+                $prompt,
+                $completion,
+                $prompt + $completion,
+                $now
+            ));
+            $recorded = true;
+        }
+        if ($recorded) {
+            $this->entityManager->flush();
+        }
     }
 
     /**

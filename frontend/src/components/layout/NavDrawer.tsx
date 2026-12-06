@@ -1,6 +1,7 @@
 import {
   BarChart3,
   BookOpen,
+  CreditCard,
   FileText,
   Info,
   Key,
@@ -29,6 +30,7 @@ const LINKS: NavLinkItem[] = [
   { to: '/', key: 'home', icon: LayoutDashboard, end: true, auth: true },
   { to: '/cv', key: 'cv', icon: FileText, auth: true },
   { to: '/stat', key: 'stat', icon: BarChart3, auth: true },
+  { to: '/billing', key: 'billing', icon: CreditCard, auth: true },
   { to: '/apikeys', key: 'apikeys', icon: Key, auth: true },
   { to: '/howtouse', key: 'howtouse', icon: BookOpen },
   { to: '/about', key: 'about', icon: Info },

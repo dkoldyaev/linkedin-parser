@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace App\Tests\E2E;
 
 use App\Entity\ProcessingQueueItem;
+use App\Entity\ScoringCharge;
+use App\Entity\UserLLMTokenUsage;
 use App\Entity\Vacancy;
 use App\Security\ParserApiTokenSigner;
 use App\Tests\Support\ApiTestCase;
@@ -32,9 +34,19 @@ class ScoringWebhookE2ETest extends ApiTestCase
     public function testCompletedReportIsStoredAndServedAsCompatibility(): void
     {
         $this->queueItem(1, 1, 'processing');
+        $usageBefore = $this->usageRows(1);
         $externalId = 'vacancy:1:user:1:cv:1';
         $this->postWebhook($this->payload('task-2', $externalId, 'completed'), $this->sign('task-2', $externalId));
         $this->assertSame(200, $this->client->getResponse()->getStatusCode());
+
+        // Token usage reported by scoring-api is recorded against the user, per provider and model.
+        $newUsage = array_slice($this->usageRows(1), count($usageBefore));
+        $this->assertCount(1, $newUsage);
+        $this->assertSame('mistral', $newUsage[0]->getProvider());
+        $this->assertSame('mistral-small-2503', $newUsage[0]->getModel());
+        $this->assertSame(31000, $newUsage[0]->getPromptTokens());
+        $this->assertSame(15000, $newUsage[0]->getCompletionTokens());
+        $this->assertSame(46000, $newUsage[0]->getTotalTokens());
 
         $this->assertMercureEvent('vacancy_updated');
 
@@ -65,6 +77,10 @@ class ScoringWebhookE2ETest extends ApiTestCase
     public function testFailedTaskFailsQueueItemAndUnknownTaskIsAcknowledged(): void
     {
         $this->queueItem(2, 1, 'processing');
+        $usageBefore = count($this->usageRows(1));
+        $this->entityManager->getConnection()->executeStatement(
+            "INSERT INTO billing_scoring_charges (user_id, vacancy_id, source, billing_day, created_at, status, scoring_task_id) VALUES (1, 2, 'free', '2026-01-01', '2026-01-01 10:00:00', 'charged', 'task-3')"
+        );
         $externalId = 'vacancy:2:user:1:cv:1';
         $this->postWebhook($this->payload('task-3', $externalId, 'failed'), $this->sign('task-3', $externalId));
         $this->assertSame(200, $this->client->getResponse()->getStatusCode());
@@ -72,11 +88,24 @@ class ScoringWebhookE2ETest extends ApiTestCase
         $item = $this->entityManager->getRepository(ProcessingQueueItem::class)->findOneBy(['taskId' => 'q-2-1']);
         $this->assertSame('failed', $item->getStatus());
         $this->assertSame('LLM timeout', $item->getError());
+        $this->assertCount($usageBefore + 1, $this->usageRows(1), 'a failed task was still billed');
+        $charge = $this->entityManager->getRepository(ScoringCharge::class)->findOneBy(['scoringTaskId' => 'task-3']);
+        $this->assertSame(ScoringCharge::STATUS_REFUNDED, $charge?->getStatus(), 'the user does not pay for a failed scoring');
 
         // Vacancy 1 belongs to user 1, so user 2 cannot receive its result
         $foreign = 'vacancy:1:user:2:cv:1';
         $this->postWebhook($this->payload('task-4', $foreign, 'completed'), $this->sign('task-4', $foreign));
         $this->assertSame(202, $this->client->getResponse()->getStatusCode());
+        $this->assertCount($usageBefore + 1, $this->usageRows(1), 'an ignored webhook records nothing');
+    }
+
+    /**
+     * @return list<UserLLMTokenUsage>
+     */
+    private function usageRows(int $userId): array
+    {
+        $this->entityManager->clear();
+        return $this->entityManager->getRepository(UserLLMTokenUsage::class)->findBy(['user' => $userId], ['id' => 'ASC']);
     }
 
     /**
@@ -168,6 +197,16 @@ class ScoringWebhookE2ETest extends ApiTestCase
             'validation_errors' => [],
             'report' => $status === 'completed' ? $report : null,
             'error' => $status === 'completed' ? null : 'LLM timeout',
+            'usage' => [
+                'calls' => 4,
+                'input_tokens' => 31000,
+                'output_tokens' => 15000,
+                'cached_input_tokens' => 0,
+                'by_model' => [[
+                    'provider' => 'mistral', 'model' => 'mistral-small-2503', 'calls' => 4,
+                    'input_tokens' => 31000, 'output_tokens' => 15000, 'cached_input_tokens' => 0,
+                ]],
+            ],
         ];
     }
 }

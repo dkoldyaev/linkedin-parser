@@ -55,3 +55,32 @@ services:
     App\Security\ScoringWebhookVerifier:
         arguments:
             $publicJwk: '%env(string:SCORING_WEBHOOK_PUBLIC_JWK)%'
+
+    # ---- Billing (quotas + payments). Rules and adapters are configured in .env ("billing" block). ----
+    App\Service\Billing\BillingConfig:
+        arguments:
+            $enabled: '%env(bool:BILLING_ENABLED)%'
+            $freeScoringsPerDay: '%env(int:BILLING_FREE_SCORINGS_PER_DAY)%'
+            $dayTimezone: '%env(string:BILLING_DAY_TIMEZONE)%'
+            $adminsUnlimited: '%env(bool:BILLING_ADMINS_UNLIMITED)%'
+            $currency: '%env(string:BILLING_CURRENCY)%'
+            $plansJson: '%env(string:BILLING_PLANS)%'
+
+    App\Service\Billing\BillingPaymentService:
+        arguments:
+            $appUrl: '%env(string:APP_URL)%'
+
+    App\Service\Billing\Gateway\PaymentGatewayRegistry:
+        arguments:
+            $activeGateway: '%env(string:PAYMENT_GATEWAY)%'
+
+    App\Service\Billing\Gateway\MockPaymentGateway:
+        arguments:
+            $apiUrl: '%env(string:PAYMENT_MOCK_API_URL)%'
+            $secret: '%env(string:PAYMENT_MOCK_SECRET)%'
+            $webhookUrl: '%env(string:PAYMENT_MOCK_WEBHOOK_URL)%'
+
+    App\Service\Billing\Gateway\StripePaymentGateway:
+        arguments:
+            $secretKey: '%env(string:STRIPE_SECRET_KEY)%'
+            $webhookSecret: '%env(string:STRIPE_WEBHOOK_SECRET)%'

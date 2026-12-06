@@ -1,0 +1,15 @@
+{
+  "name": "payment-mock",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Emulated payment gateway: hosted checkout page, Stripe-style signed webhooks. No dependencies.",
+  "type": "module",
+  "main": "server.mjs",
+  "scripts": {
+    "start": "node server.mjs",
+    "test": "node --test"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}

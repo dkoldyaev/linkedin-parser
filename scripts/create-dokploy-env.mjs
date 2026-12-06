@@ -241,8 +241,13 @@ function publicJwkOf(privateB64) {
   return { kty, n, e, kid, alg, use };
 }
 
+const DEFAULT_BILLING_PLANS = JSON.stringify([
+  { code: 'pro', title: 'Pro', scorings: 600, price: 1200, period_days: 30 },
+  { code: 'max', title: 'Max', scorings: 2000, price: 2900, period_days: 30 },
+]);
+
 // 4. Generate Compose environment variables
-function generateComposeEnv({ domainHost, composeAppName, pgAppName, pgUser, pgPassword, pgDbName, redisAppName, redisPassword, adminEmails, parserApiUrl, parserClientJwk, scoringApiUrl, scoringClientJwk, scoringWebhookPublicJwk, scoringLlmProvider }) {
+function generateComposeEnv({ domainHost, composeAppName, pgAppName, pgUser, pgPassword, pgDbName, redisAppName, redisPassword, adminEmails, parserApiUrl, parserClientJwk, scoringApiUrl, scoringClientJwk, scoringWebhookPublicJwk, scoringLlmProvider, paymentMockSecret }) {
   const postgresUrl = `postgresql://${pgUser}:${pgPassword}@${pgAppName}:5432/${pgDbName}?serverVersion=16&charset=utf8`;
   const redisUrl = `redis://default:${redisPassword}@${redisAppName}:6379/0`;
   const fullDomain = `https://${domainHost}`;
@@ -295,6 +300,17 @@ function generateComposeEnv({ domainHost, composeAppName, pgAppName, pgUser, pgP
     `ADMIN_EMAIL=${envVars['ADMIN_EMAIL'] || adminEmails || 'dkoldyaev@gmail.com'}`,
     `ADMIN_PASSWORD=${envVars['ADMIN_PASSWORD'] || 'AdminSecure2026!'}`,
     `PORT=8000`,
+    // Billing: quotas, plans and the payment adapter (backend-symfony/.env "billing" block documents each)
+    `BILLING_ENABLED=${envValue('BILLING_ENABLED', 'true')}`,
+    `BILLING_FREE_SCORINGS_PER_DAY=${envValue('BILLING_FREE_SCORINGS_PER_DAY', '10')}`,
+    `BILLING_DAY_TIMEZONE=${envValue('BILLING_DAY_TIMEZONE', 'UTC')}`,
+    `BILLING_ADMINS_UNLIMITED=${envValue('BILLING_ADMINS_UNLIMITED', 'true')}`,
+    `BILLING_CURRENCY=${envValue('BILLING_CURRENCY', 'USD')}`,
+    `BILLING_PLANS=${envValue('BILLING_PLANS', DEFAULT_BILLING_PLANS)}`,
+    `PAYMENT_GATEWAY=${envValue('PAYMENT_GATEWAY', 'mock')}`,
+    `PAYMENT_MOCK_SECRET=${paymentMockSecret}`,
+    `STRIPE_SECRET_KEY=${envValue('STRIPE_SECRET_KEY')}`,
+    `STRIPE_WEBHOOK_SECRET=${envValue('STRIPE_WEBHOOK_SECRET')}`,
   ].join('\n');
 }
 
@@ -668,6 +684,8 @@ async function main() {
   ]) {
     keyStore[key] = envStore[key] || generatePrivateJwk(kid);
   }
+  // Shared secret between the app and its payment-mock container (API token + webhook HMAC)
+  keyStore.DEPLOY_PAYMENT_MOCK_SECRET = envStore.DEPLOY_PAYMENT_MOCK_SECRET || crypto.randomBytes(24).toString('hex');
 
   // 8. Generate and save environment variables
   const DOKPLOY_BASE_DOMAIN = envVars['DOKPLOY_BASE_DOMAIN'] || process.env.DOKPLOY_BASE_DOMAIN || '.linkedinparser.build.dkoldyaev.com';
@@ -703,6 +721,7 @@ async function main() {
     scoringClientJwk: scoringSat ? keyStore.DEPLOY_JWK_APP_SCORING : '',
     scoringWebhookPublicJwk: scoringSat ? encodeJwk(publicJwkOf(keyStore.DEPLOY_JWK_SCORING_WEBHOOK)) : '',
     scoringLlmProvider: enableMockLlm || enableMockData ? 'mock' : '',
+    paymentMockSecret: keyStore.DEPLOY_PAYMENT_MOCK_SECRET,
   });
 
   const satelliteEnvs = {
@@ -768,7 +787,7 @@ async function main() {
     branch: gitBranch,
     githubId,
     env: composeEnv,
-    serviceNames: ['frontend', 'app', 'mercure'],
+    serviceNames: ['frontend', 'app', 'mercure', 'payment-mock'],
     networkId: envNet.networkId,
     enableSubmodules: true,
   });
@@ -807,6 +826,7 @@ async function main() {
     { host: domainHost, path: '/admin-assets', port: 8000, serviceName: 'app', label: 'Symfony Admin Assets' },
     { host: domainHost, path: '/extension.zip', port: 8000, serviceName: 'app', label: 'Browser Extension Zip' },
     { host: domainHost, path: '/.well-known/mercure', port: 80, serviceName: 'mercure', label: 'Mercure SSE' },
+    { host: domainHost, path: '/mock-pay', port: 4010, serviceName: 'payment-mock', label: 'Mock payment gateway' },
   ];
 
   for (const dom of requiredDomains) {
